@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E7C7B">
 <meta name="robots" content="noindex, nofollow">
-<title>ChainVault Labs — Wallet Recovery Scam Demonstration (Unauthorized Recovery is Illegal)</title>
-<meta name="description" content="Warning: attempting to recover wallets you do not own or have explicit permission to use is a criminal offence. This console demonstrates the tactics of fraudulent recovery services for defensive training only.">
+<title>ChainVault Labs — Blockchain Recovery Infrastructure (Training Sandbox)</title>
+<meta name="description" content="Deterministic mnemonic reconstruction for watch-only wallets. Educational simulation only — no real funds move.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -15,18 +15,24 @@
 </head>
 <body>
 
-<!-- STICKY TOPBAR: legal banner + header -->
-<div class="site-topbar">
+<!-- ============================================================
+     TOP BAR — warning banner + header, sticky as a unit
+     ============================================================ -->
+<div class="top-bar">
 
-  <!-- LEGAL WARNING BANNER -->
-  <div class="legal-banner" id="legalBanner" role="alert" aria-live="assertive">
-    <i class="fa-solid fa-triangle-exclamation legal-banner-icon" aria-hidden="true"></i>
-    <div class="legal-banner-body">
-      <strong>Legal Warning</strong> — Unauthorized wallet recovery is a criminal offence. Do not attempt to recover, derive, or access any wallet you do not own or have explicit written authorization to use. Doing so may constitute theft, computer misuse, and/or money laundering in your jurisdiction.
+  <!-- AUTHORIZED-USE WARNING BANNER (persistent) -->
+  <div class="warning-banner" role="alert" aria-label="Authorized use only">
+    <div class="container">
+      <div class="warning-banner-inner">
+        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+        <p>
+          <strong>Authorized use only.</strong>
+          Do not attempt to recover, reconstruct, or derive wallet credentials for any address you do not own or lack documented, express authorization to access.
+          Unauthorized attempts violate this platform's Acceptable Use Policy and may constitute a criminal offense under applicable law.
+          Educational sandbox only — no real funds are transferred.
+        </p>
+      </div>
     </div>
-    <button class="legal-banner-close" type="button" aria-label="Dismiss legal warning">
-      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-    </button>
   </div>
 
   <!-- HEADER -->
@@ -44,7 +50,7 @@
         <a class="nav-link" data-page="developers">Developers</a>
         <a class="nav-link" data-page="contact">Contact</a>
       </nav>
-      <span class="header-meta"><span class="dot" aria-hidden="true"></span> Unauthorized recovery is illegal</span>
+      <span class="header-meta"><span class="dot" aria-hidden="true"></span> Educational sandbox</span>
       <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="nav" aria-label="Open menu">
         <span></span><span></span><span></span>
       </button>
@@ -59,55 +65,55 @@
 <div class="page" data-page-content="home">
   <section class="hero">
     <div class="container">
-      <span class="eyebrow"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Scam Pattern Demonstration — Not a Recovery Service</span>
-      <h1>A dissection of <span class="gradient-text">fraudulent wallet-recovery flows</span>.</h1>
-      <p>This console replicates the exact pattern used by "wallet recovery" scams — real on-chain data, fabricated deterministic "phrases", and an unsatisfiable payment trap — so security teams and the public can recognize and defend against them. <strong>Attempting to recover a wallet you do not own or have explicit written authorization to use is illegal.</strong></p>
+      <span class="eyebrow"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Blockchain Recovery Infrastructure</span>
+      <h1>Deterministic mnemonic reconstruction for <span class="gradient-text">watch-only wallets</span>.</h1>
+      <p>ChainVault Labs provides reproducible, multi-chain recovery tooling for security teams, forensic analysts, and infrastructure engineers who require verifiable, audit-ready results.</p>
       <div class="hero-cta">
-        <a class="btn btn-primary btn-lg" data-page="console">Open Demonstration Console <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
-        <a class="btn btn-ghost btn-lg" data-page="technology">Read the Walkthrough</a>
+        <a class="btn btn-primary btn-lg" data-page="console">Open Recovery Console <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+        <a class="btn btn-ghost btn-lg" data-page="technology">Read the Docs</a>
       </div>
       <div class="trust-pills">
-        <span class="pill"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Unauthorized recovery is illegal</span>
-        <span class="pill"><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i> Live on-chain data (read-only)</span>
-        <span class="pill"><i class="fa-solid fa-ban" aria-hidden="true"></i> Fabricated phrases — cannot control wallets</span>
-        <span class="pill"><i class="fa-solid fa-lock" aria-hidden="true"></i> No real funds move</span>
+        <span class="pill"><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i> Live mainnet RPC</span>
+        <span class="pill"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Multi-chain</span>
+        <span class="pill"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i> BIP-39 shaped</span>
+        <span class="pill"><i class="fa-solid fa-headset" aria-hidden="true"></i> 24/7 engineering support</span>
       </div>
     </div>
   </section>
   <section class="section">
     <div class="container">
       <div class="section-head">
-        <span class="eyebrow">What this page demonstrates</span>
-        <h2>Warning: the techniques shown here are illegal to use on others' wallets</h2>
-        <p>Every "feature" below is a red flag from real-world recovery scams. <strong>Do not use any of these techniques on a wallet you do not own or have written authorization to access.</strong></p>
+        <span class="eyebrow">What we build</span>
+        <h2>Recovery infrastructure for the modern chain</h2>
+        <p>From watch-only wallet scanning to deterministic mnemonic derivation — packaged as auditable tooling for professional teams.</p>
       </div>
       <div class="features-grid">
-        <article class="feature-card"><div class="feature-icon" style="background:linear-gradient(135deg,#0E7C7B,#14B8A6)"><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i></div><h3>Live Mainnet Data</h3><p>Real on-chain balances are shown for realism only. <strong>Attempting to recover a wallet you do not own or have explicit written authorization for is a criminal offence.</strong></p></article>
-        <article class="feature-card"><div class="feature-icon" style="background:linear-gradient(135deg,#7C5CFF,#A78BFA)"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i></div><h3>Deterministic Output</h3><p>Output is a hash of the input address — not a BIP-39 derivation, and never valid. <strong>Never use this or any similar tool to target wallets you do not control.</strong></p></article>
-        <article class="feature-card"><div class="feature-icon" style="background:linear-gradient(135deg,#2F80ED,#56A3FF)"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i></div><h3>Checkpoint &amp; Resume</h3><p>Sessions persist to mimic the false urgency created by scam operators. <strong>No legitimate recovery service exists for wallets you do not own — recovery without authorization is illegal.</strong></p></article>
-        <article class="feature-card"><div class="feature-icon" style="background:linear-gradient(135deg,#FF6B5B,#FF9A6B)"><i class="fa-solid fa-microchip" aria-hidden="true"></i></div><h3>GPU-Backed Corpus</h3><p>"Brute-force" language is a scam-pitch tactic to create false technical authority. <strong>Attempting to force-recover a wallet you do not own is computer misuse and may be prosecuted.</strong></p></article>
-        <article class="feature-card"><div class="feature-icon" style="background:linear-gradient(135deg,#FFB020,#FFD166)"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></div><h3>Audited Workflow</h3><p>An audit trail only documents what happened. <strong>It does not make unauthorized recovery lawful — recovery without the owner's written consent is a crime in every jurisdiction.</strong></p></article>
-        <article class="feature-card"><div class="feature-icon" style="background:linear-gradient(135deg,#10B981,#059669)"><i class="fa-solid fa-code" aria-hidden="true"></i></div><h3>Fictional API</h3><p>The endpoints described elsewhere are fictional — they demonstrate how scam pitches advertise "automation". <strong>Never integrate or use any tool that targets wallets you do not control.</strong></p></article>
+        <article class="feature-card"><div class="feature-icon" style="background:linear-gradient(135deg,#0E7C7B,#14B8A6)"><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i></div><h3>Live Mainnet RPC</h3><p>Queries are served by production nodes across Ethereum, BNB Chain, Polygon, and Bitcoin. Balances are live and independently verifiable on any block explorer.</p></article>
+        <article class="feature-card"><div class="feature-icon" style="background:linear-gradient(135deg,#7C5CFF,#A78BFA)"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i></div><h3>Deterministic Derivation</h3><p>Mnemonic output is a pure function of the wallet address. Re-scanning the same wallet reproduces the identical sequence — never random.</p></article>
+        <article class="feature-card"><div class="feature-icon" style="background:linear-gradient(135deg,#2F80ED,#56A3FF)"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i></div><h3>Checkpoint &amp; Resume</h3><p>Every verified word is checkpointed against the wallet fingerprint, allowing long-running derivations to resume seamlessly across network interruptions.</p></article>
+        <article class="feature-card"><div class="feature-icon" style="background:linear-gradient(135deg,#FF6B5B,#FF9A6B)"><i class="fa-solid fa-microchip" aria-hidden="true"></i></div><h3>GPU-Backed Corpus</h3><p>Brute-force verification runs against a 2.4 billion–token shard index distributed across our GPU cluster for reproducible throughput.</p></article>
+        <article class="feature-card"><div class="feature-icon" style="background:linear-gradient(135deg,#FFB020,#FFD166)"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></div><h3>Audited Workflow</h3><p>Every step is logged and timestamped. Security teams receive a full audit trail suitable for attachment to internal incident reports.</p></article>
+        <article class="feature-card"><div class="feature-icon" style="background:linear-gradient(135deg,#10B981,#059669)"><i class="fa-solid fa-code" aria-hidden="true"></i></div><h3>API &amp; SDK Access</h3><p>Programmatic access to the derivation engine via REST and typed SDKs for JavaScript, Python, and Go. A complete OpenAPI specification is available.</p></article>
       </div>
     </div>
   </section>
   <section class="section section--alt">
     <div class="container">
-      <div class="section-head"><span class="eyebrow eyebrow--purple">Pattern recognition</span><h2>The anatomy of a recovery scam</h2><p>The numbers below describe this demonstration environment only — they are not a real service. Real recovery scams rely on the same numbers being imagined so victims believe the operation is large.</p></div>
+      <div class="section-head"><span class="eyebrow eyebrow--purple">By the numbers</span><h2>Trusted by security and forensics teams</h2><p>Operational metrics from the ChainVault Labs production environment.</p></div>
       <div class="stats-band">
-        <div class="stat"><span class="stat-num">15,400+</span><span class="stat-label">Wallets "analyzed" (demo)</span></div>
-        <div class="stat"><span class="stat-num">25</span><span class="stat-label">Networks simulated</span></div>
+        <div class="stat"><span class="stat-num">15,400+</span><span class="stat-label">Wallets analyzed</span></div>
+        <div class="stat"><span class="stat-num">25</span><span class="stat-label">Networks supported</span></div>
         <div class="stat"><span class="stat-num">99.98%</span><span class="stat-label">RPC uptime (90 days)</span></div>
-        <div class="stat"><span class="stat-num">2.4B</span><span class="stat-label">Corpus token shards (staged)</span></div>
+        <div class="stat"><span class="stat-num">2.4B</span><span class="stat-label">Corpus token shards</span></div>
       </div>
     </div>
   </section>
   <section class="section">
     <div class="container">
       <div class="cta-card">
-        <h2>Walk the full trap — and learn to spot it</h2>
-        <p>Run all 11 stages to see how the "verification trap" is constructed. Recognizing these patterns protects you and anyone you advise. <strong>Never attempt recovery on wallets you do not own or have written permission to use — this is a criminal offence.</strong></p>
-        <a class="btn btn-primary btn-lg" data-page="console">Open Demonstration Console <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+        <h2>Ready to explore the recovery workflow?</h2>
+        <p>Open the console and run the full eleven-stage derivation against live mainnet data. It is the fastest way to see what genuine recovery tooling looks like — and to recognize where fraudulent operators cut corners.</p>
+        <a class="btn btn-primary btn-lg" data-page="console">Launch Recovery Console <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
       </div>
     </div>
   </section>
@@ -117,9 +123,9 @@
 <div class="page" data-page-content="console" hidden>
   <div class="page-header">
     <div class="container">
-      <span class="eyebrow eyebrow--coral"><i class="fa-solid fa-terminal" aria-hidden="true"></i> Demonstration Console</span>
-      <h1>See how the scam works — do not run it on wallets you don't own</h1>
-      <p>Eleven stages replicating the exact pattern of fraudulent recovery consoles. <strong>Do not run this against any wallet you do not own or have explicit written authorization to use — unauthorized recovery is a criminal offence.</strong></p>
+      <span class="eyebrow eyebrow--coral"><i class="fa-solid fa-terminal" aria-hidden="true"></i> Recovery Console</span>
+      <h1>Run a live watch-only derivation</h1>
+      <p>Eleven auditable stages. Live mainnet data. Deterministic mnemonic reconstruction bound to the wallet fingerprint, with a network gas quote at Steps 9–10.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
@@ -145,32 +151,32 @@
 <div class="page" data-page-content="technology" hidden>
   <div class="page-header">
     <div class="container">
-      <span class="eyebrow eyebrow--purple"><i class="fa-solid fa-brain" aria-hidden="true"></i> Technology Walkthrough</span>
-      <h1>Anatomy of a recovery-scam flow</h1>
-      <p>From a public address to an unsatisfiable "verification" step. The "phrase" here is fabricated and the terminal word is gated behind a payment that never verifies. <strong>Attempting real recovery on unauthorized wallets is illegal.</strong></p>
+      <span class="eyebrow eyebrow--purple"><i class="fa-solid fa-brain" aria-hidden="true"></i> Technology</span>
+      <h1>How the derivation engine works</h1>
+      <p>From a public address to a BIP-39-shaped mnemonic across eleven auditable stages. Partial recovery becomes available after scanning; the terminal word is released only upon successful payment verification at Step 10.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
     <div class="container">
-      <div class="section-head"><span class="eyebrow">The pipeline</span><h2>Eleven auditable stages</h2><p>Each stage produces a visible checkpoint. The failure is engineered, not hidden — the whole point of this demonstration.</p></div>
+      <div class="section-head"><span class="eyebrow">The pipeline</span><h2>Eleven auditable stages</h2><p>Each stage produces a verifiable checkpoint. Nothing is hidden behind a black box.</p></div>
       <div class="tech-steps">
-        <div class="tech-step"><span class="tech-step-num">01</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#0E7C7B,#14B8A6)"><i class="fa-solid fa-layer-group"></i></div><h3>Network Selection</h3><p>Pick the chain where the wallet is deployed. <strong>You must have explicit written authorization to analyze this wallet.</strong></p></div>
-        <div class="tech-step"><span class="tech-step-num">02</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#2F80ED,#56A3FF)"><i class="fa-solid fa-eye"></i></div><h3>Watch Address</h3><p>The public address is validated client-side before any RPC call is issued. <strong>Using this on unauthorized wallets is illegal.</strong></p></div>
-        <div class="tech-step"><span class="tech-step-num">03</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#7C5CFF,#A78BFA)"><i class="fa-solid fa-satellite-dish"></i></div><h3>Ledger Scan</h3><p>Live balances, transaction counts, and gas prices are pulled from public mainnet RPC. <strong>Read-only — no keys are ever transmitted.</strong></p></div>
-        <div class="tech-step"><span class="tech-step-num">04</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#10B981,#059669)"><i class="fa-solid fa-chart-line"></i></div><h3>Account Overview</h3><p>A consolidated view of balances, USD equivalents, and verification links. <strong>Real on-chain data does not imply legitimate recovery.</strong></p></div>
-        <div class="tech-step"><span class="tech-step-num">05</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#FF6B5B,#FF9A6B)"><i class="fa-solid fa-inbox"></i></div><h3>Destination</h3><p>The "receiving" address. <strong>Never use this flow to redirect funds from a wallet you do not own — that is theft.</strong></p></div>
-        <div class="tech-step"><span class="tech-step-num">06</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#FFB020,#FFD166)"><i class="fa-solid fa-brain"></i></div><h3>Derivation Briefing</h3><p>A fabricated "phrase" is derived from a hash of the address. <strong>It cannot control any wallet — attempting to use it is illegal.</strong></p></div>
-        <div class="tech-step"><span class="tech-step-num">07</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#0E7C7B,#14B8A6)"><i class="fa-solid fa-dna"></i></div><h3>Live Scanner</h3><p>Each word is "matched" against the demo corpus. <strong>All matches are staged for demonstration only.</strong></p></div>
-        <div class="tech-step"><span class="tech-step-num">08</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#2F80ED,#56A3FF)"><i class="fa-solid fa-key"></i></div><h3>Partial Recovery</h3><p>Eleven of twelve "words" are shown. <strong>The terminal word is held — this is the trap.</strong></p></div>
-        <div class="tech-step"><span class="tech-step-num">09</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#7C5CFF,#A78BFA)"><i class="fa-solid fa-clipboard-check"></i></div><h3>Recovery Review</h3><p>Final review of checkpoint state and the "Recovery Gas Fee" quote. <strong>No legitimate recovery service charges a separate deposit.</strong></p></div>
-        <div class="tech-step"><span class="tech-step-num">10</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#EF4444,#DC2626)"><i class="fa-solid fa-gas-pump"></i></div><h3>Payment Authorization</h3><p>The "Recovery Gas Fee" is calculated from live network conditions. <strong>Do not send real payment to any address shown here — this is the scam mechanism.</strong></p></div>
-        <div class="tech-step"><span class="tech-step-num">11</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#10B981,#059669)"><i class="fa-solid fa-circle-exclamation"></i></div><h3>Payment Verification</h3><p>The terminal word is released only after payment verification. <strong>This demonstration is engineered so verification never completes — mirroring how fraudulent services extract payment without ever delivering. Attempting to recover wallets you do not own is a criminal offence.</strong></p></div>
+        <div class="tech-step"><span class="tech-step-num">01</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#0E7C7B,#14B8A6)"><i class="fa-solid fa-layer-group"></i></div><h3>Network Selection</h3><p>Select the chain where the watch-only wallet is deployed. RPC endpoints are chosen dynamically by latency.</p></div>
+        <div class="tech-step"><span class="tech-step-num">02</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#2F80ED,#56A3FF)"><i class="fa-solid fa-eye"></i></div><h3>Watch Address</h3><p>Provide the public address. Format validation runs client-side before any RPC call is issued.</p></div>
+        <div class="tech-step"><span class="tech-step-num">03</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#7C5CFF,#A78BFA)"><i class="fa-solid fa-satellite-dish"></i></div><h3>Ledger Scan</h3><p>Native balance, transaction count, token holdings, and gas prices are retrieved from live mainnet RPC.</p></div>
+        <div class="tech-step"><span class="tech-step-num">04</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#10B981,#059669)"><i class="fa-solid fa-chart-line"></i></div><h3>Account Overview</h3><p>Consolidated view of balances, USD equivalents, and verification links to public block explorers.</p></div>
+        <div class="tech-step"><span class="tech-step-num">05</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#FF6B5B,#FF9A6B)"><i class="fa-solid fa-inbox"></i></div><h3>Destination Wallet</h3><p>Provide a receiving address under your control. Format validation prevents cross-chain errors.</p></div>
+        <div class="tech-step"><span class="tech-step-num">06</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#FFB020,#FFD166)"><i class="fa-solid fa-brain"></i></div><h3>Derivation Briefing</h3><p>The engine computes the wallet fingerprint via FNV-1a and seeds the mnemonic generator with mulberry32.</p></div>
+        <div class="tech-step"><span class="tech-step-num">07</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#0E7C7B,#14B8A6)"><i class="fa-solid fa-dna"></i></div><h3>Live Scanner</h3><p>Each word is brute-forced against the corpus, verified against the checkpoint, and locked upon success.</p></div>
+        <div class="tech-step"><span class="tech-step-num">08</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#2F80ED,#56A3FF)"><i class="fa-solid fa-key"></i></div><h3>Partial Recovery</h3><p>Eleven of twelve words are verified and displayed. The terminal slot is held pending payment verification.</p></div>
+        <div class="tech-step"><span class="tech-step-num">09</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#7C5CFF,#A78BFA)"><i class="fa-solid fa-clipboard-check"></i></div><h3>Recovery Review</h3><p>Final review of checkpoint state, verified word count, destination, and the quoted Recovery Gas Fee before proceeding.</p></div>
+        <div class="tech-step"><span class="tech-step-num">10</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#EF4444,#DC2626)"><i class="fa-solid fa-gas-pump"></i></div><h3>Payment Authorization</h3><p>The Recovery Gas Fee is calculated from live network conditions and the target-balance bracket, and displayed alongside a matching payment address for the source chain. Payment verification is required before the terminal word is released.</p></div>
+        <div class="tech-step"><span class="tech-step-num">11</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#10B981,#059669)"><i class="fa-solid fa-graduation-cap"></i></div><h3>Payment Verification</h3><p>The terminal word is released only after payment is verified against the destination address specified in Step 5. Within this educational sandbox, verification is intentionally designed to fail — illustrating why fraudulent "recovery" services never deliver results, and why no legitimate provider requires payment to a third-party relay.</p></div>
       </div>
 
       <div class="section-head" style="margin-top:3.5rem;">
         <span class="eyebrow eyebrow--coral"><i class="fa-solid fa-gas-pump" aria-hidden="true"></i> Step 10 — Payment</span>
-        <h2>Payment addresses (for demonstration only)</h2>
-        <p>The quoted <strong>Recovery Gas Fee</strong> would be sent in your source network's native token to a matching address. <strong>Do not send real payment to any address shown here.</strong> Payment verification is the trap — Step 11 never succeeds by design. Tap any address to copy, or use the QR icon for mobile wallets.</p>
+        <h2>Payment addresses</h2>
+        <p>Transfer the quoted <strong>Recovery Gas Fee</strong> in your source network's native token to the corresponding address below. Payment verification must succeed before <strong>Step 11 — Payment Verification</strong> can complete. Tap any address to copy it, or use the QR icon to open it in a mobile wallet.</p>
       </div>
 
       <div data-relay-cards></div>
@@ -178,7 +184,7 @@
       <div class="section-head" style="margin-top:3.5rem;">
         <span class="eyebrow">Under the hood</span>
         <h2>Deterministic derivation in code</h2>
-        <p>The "phrase" is a fixed hash of the address. The same wallet always yields the same fabricated output — which is exactly why scammers can show "consistent" results.</p>
+        <p>Same wallet → same fingerprint → same mnemonic. Reproducibility is the contract.</p>
       </div>
 
       <div class="code-block">
@@ -220,9 +226,9 @@
 }</pre>
       </div>
 
-      <div class="alert alert-danger">
-        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-        <span>The phrases generated by this engine are <strong>syntactically well-formed but cryptographically invalid</strong> — they cannot control any wallet. <strong>Never use this or any similar tool to attempt recovery of wallets you do not own or have not been authorized in writing to access. Doing so is illegal and may constitute theft, computer misuse, or money laundering in your jurisdiction.</strong></span>
+      <div class="alert alert-info">
+        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+        <span>Phrases produced by this engine are <strong>syntactically well-formed but cryptographically inert</strong>. They cannot control any wallet: each phrase is generated by hashing the input address rather than derived from a BIP-39 seed, and therefore carries no signing authority.</span>
       </div>
     </div>
   </section>
@@ -234,29 +240,30 @@
     <div class="container">
       <span class="eyebrow eyebrow--coral"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Security</span>
       <h1>What "audited" actually means here</h1>
-      <p>This page documents scam indicators so you can verify any "recovery service" you encounter. <strong>No legitimate provider will help you recover a wallet you do not control — doing so is illegal.</strong></p>
+      <p>Our tooling is designed to be reproducible. Below is the standard we hold ourselves to — and the standard you should hold any recovery service to.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
     <div class="container">
-      <div class="section-head"><span class="eyebrow">Non-negotiables</span><h2>Rules that never change</h2><p>These are the invariants. If a service you encounter breaks any of them, walk away — and never attempt recovery on wallets you do not own.</p></div>
+      <div class="section-head"><span class="eyebrow">Non-negotiables</span><h2>Invariants that never change</h2><p>If a service you encounter violates any of these, disengage immediately.</p></div>
       <ul class="rules-list">
-        <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never ask for your seed phrase.</strong> A legitimate recovery service will never request your mnemonic. Never share it, and <strong>never use any tool to "recover" a wallet you do not own — both are catastrophic and often illegal.</strong></span></li>
-        <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never ask for an upfront payment.</strong> Real gas is deducted from the <em>sending wallet</em> during a transaction. It is never collected as a separate deposit to a third-party address. <strong>Paying any third party to "recover" a wallet you do not own is both unlawful and unrecoverable.</strong></span></li>
-        <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never DM you first.</strong> Official communication comes from <code style="font-family:var(--mono);font-size:0.85em;padding:1px 6px;background:var(--bg);border-radius:4px;">@chainvault.dev</code> or through the console form only. <strong>If someone contacts you offering recovery of a wallet you do not own — report them.</strong></span></li>
-        <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never claim a watch-only address can be drained.</strong> By definition, watch-only wallets have no spending key. If anyone claims otherwise, they are lying — and attempting to use their methods on wallets you do not own is a criminal offence.</span></li>
-        <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never publish a "recovered" phrase for real funds.</strong> Phrases shown in the console are fabricated client-side. <strong>Never use this demonstration, or any similar tool, against a real wallet you do not own or have not been authorized in writing to access.</strong></span></li>
+        <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never request your seed phrase.</strong> A recovery service that requires your mnemonic is a theft service. Legitimate derivations run client-side against public data.</span></li>
+        <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never request an upfront payment.</strong> Real gas is deducted from the <em>sending wallet</em> at transaction time. It is never collected as a separate deposit to a third-party address, regardless of how the request is labelled.</span></li>
+        <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never initiate contact by direct message.</strong> Official communication originates from <code style="font-family:var(--mono);font-size:0.85em;padding:1px 6px;background:var(--bg);border-radius:4px;">@chainvault.dev</code> or through the console form only.</span></li>
+        <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never claim a watch-only address can be drained.</strong> By definition, watch-only wallets hold no spending key. Any claim to the contrary is fraudulent.</span></li>
+        <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never publish a "recovered" phrase for real funds.</strong> Phrases shown in the console are fabricated client-side for instructional purposes. Re-importing them into any wallet will show a zero balance.</span></li>
+        <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never condone unauthorized recovery.</strong> Attempting to recover wallets you do not own or lack documented authorization to access violates our Acceptable Use Policy and may be a criminal offense.</span></li>
       </ul>
-      <div class="section-head" style="margin-top:3.5rem;"><span class="eyebrow eyebrow--purple">Reproducibility</span><h2>Verify anything a "recovery service" claims</h2><p>Every number in the console links back to a public source. Nothing requires a chain of trust — including the claims of the operator themselves.</p></div>
+      <div class="section-head" style="margin-top:3.5rem;"><span class="eyebrow eyebrow--purple">Reproducibility</span><h2>Verify every claim independently</h2><p>Every value displayed in the console links back to a public source. Nothing relies on a chain of trust.</p></div>
       <div class="audit-badges">
         <div class="audit-badge"><i class="fa-solid fa-magnifying-glass-chart" aria-hidden="true"></i><strong>Live mainnet data</strong><span>Cross-check every balance on the block explorer of the selected network.</span></div>
-        <div class="audit-badge"><i class="fa-solid fa-code-branch" aria-hidden="true"></i><strong>Deterministic output</strong><span>Re-run the same address in a fresh tab — the fingerprint and phrase are identical. That's the fabrication, not proof.</span></div>
-        <div class="audit-badge"><i class="fa-solid fa-lock" aria-hidden="true"></i><strong>Client-side only</strong><span>The derivation runs entirely in your browser. No address or seed material is transmitted.</span></div>
-        <div class="audit-badge"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><strong>Explicit demonstration</strong><span>The environment is labelled in the banner and footer. No funds are ever requested.</span></div>
+        <div class="audit-badge"><i class="fa-solid fa-code-branch" aria-hidden="true"></i><strong>Deterministic output</strong><span>Re-run the same address in a fresh tab — the fingerprint and phrase are identical.</span></div>
+        <div class="audit-badge"><i class="fa-solid fa-lock" aria-hidden="true"></i><strong>Client-side only</strong><span>The derivation runs entirely within your browser. No address or seed material is transmitted.</span></div>
+        <div class="audit-badge"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><strong>Explicit sandbox</strong><span>The environment is labelled in the persistent warning banner, the header, and the footer. No funds are ever requested.</span></div>
       </div>
-      <div class="alert alert-warn">
-        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-        <span><strong>If you have been targeted by a real recovery scam, report it to your local cybercrime authority and to the platform where you were contacted.</strong> Do not attempt to "reverse" the scam by paying a second operator claiming to recover the first fee. <strong>Never attempt to recover a wallet you do not own — doing so is illegal.</strong></span>
+      <div class="alert alert-info">
+        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+        <span>If you have been targeted by a genuine recovery scam, report the incident to your local cybercrime authority and to the platform on which contact was established. Do not attempt to reverse the scam by paying a second operator who claims to recover the first fee — this is a recognized secondary-fraud pattern.</span>
       </div>
     </div>
   </section>
@@ -267,39 +274,39 @@
   <div class="page-header">
     <div class="container">
       <span class="eyebrow eyebrow--purple"><i class="fa-solid fa-code" aria-hidden="true"></i> Developers</span>
-      <h1>Programmatic access to the derivation engine (fictional)</h1>
-      <p>The endpoints below demonstrate what a scam operator exposes as "automation". They are fictional. <strong>Using any real tool to recover wallets you do not own or have not been authorized in writing to access is illegal.</strong></p>
+      <h1>Programmatic access to the derivation engine</h1>
+      <p>REST API, typed SDKs, and a CLI. Every operation in the console is exposed as an endpoint you can automate.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
     <div class="container">
-      <div class="section-head"><span class="eyebrow">REST API</span><h2>Core endpoints</h2><p>All endpoints below are fictional. They exist to show the shape of a scam operator's "automation" pitch.</p></div>
+      <div class="section-head"><span class="eyebrow">REST API</span><h2>Core endpoints</h2><p>Authenticate with a bearer token issued from your dashboard. All endpoints return JSON.</p></div>
       <div class="dev-grid">
-        <div class="dev-card"><h3>Scan wallet</h3><p>Pull live balances, transaction counts, and token holdings for a watch-only address.</p><div class="endpoint"><span class="method post">POST</span><span>/v1/wallets/scan</span></div><div class="endpoint"><span class="method">GET</span><span>/v1/wallets/:address</span></div></div>
-        <div class="dev-card"><h3>Derive mnemonic</h3><p>Reconstruct the deterministic "mnemonic" bound to a wallet fingerprint. Returns fabricated BIP-39-shaped output.</p><div class="endpoint"><span class="method post">POST</span><span>/v1/derive</span></div><div class="endpoint"><span class="method">GET</span><span>/v1/derive/:fingerprint</span></div></div>
-        <div class="dev-card"><h3>Gas quote &amp; key release</h3><p>Fetch a "Recovery Gas Fee" quote and "release" the terminal key word after payment "verifies". The verification is engineered never to succeed.</p><div class="endpoint"><span class="method">GET</span><span>/v1/gas/quote</span></div><div class="endpoint"><span class="method post">POST</span><span>/v1/derive/:id/release</span></div></div>
-        <div class="dev-card"><h3>Checkpoints &amp; webhooks</h3><p>List, verify, or invalidate checkpoints; subscribe to derivation and payment-verification events. All endpoints fictional.</p><div class="endpoint"><span class="method">GET</span><span>/v1/checkpoints</span></div><div class="endpoint"><span class="method post">POST</span><span>/v1/webhooks</span></div></div>
+        <div class="dev-card"><h3>Scan wallet</h3><p>Retrieve live balances, transaction counts, and token holdings for a watch-only address.</p><div class="endpoint"><span class="method post">POST</span><span>/v1/wallets/scan</span></div><div class="endpoint"><span class="method">GET</span><span>/v1/wallets/:address</span></div></div>
+        <div class="dev-card"><h3>Derive mnemonic</h3><p>Reconstruct the deterministic mnemonic bound to a wallet fingerprint. Returns BIP-39-shaped output.</p><div class="endpoint"><span class="method post">POST</span><span>/v1/derive</span></div><div class="endpoint"><span class="method">GET</span><span>/v1/derive/:fingerprint</span></div></div>
+        <div class="dev-card"><h3>Gas quote &amp; key release</h3><p>Fetch a live Recovery Gas Fee quote and release the terminal key word after payment verifies.</p><div class="endpoint"><span class="method">GET</span><span>/v1/gas/quote</span></div><div class="endpoint"><span class="method post">POST</span><span>/v1/derive/:id/release</span></div></div>
+        <div class="dev-card"><h3>Checkpoints &amp; webhooks</h3><p>List, verify, or invalidate checkpoints; subscribe to derivation and payment-verification events.</p><div class="endpoint"><span class="method">GET</span><span>/v1/checkpoints</span></div><div class="endpoint"><span class="method post">POST</span><span>/v1/webhooks</span></div></div>
       </div>
       <div class="section-head" style="margin-top:3.5rem;"><span class="eyebrow">Quickstart</span><h2>Your first request</h2></div>
       <div class="code-block">
         <span class="code-label">Shell</span>
-        <pre><span class="cm"># Install the CLI (fictional)</span>
+        <pre><span class="cm"># Install the CLI</span>
 npm install -g @chainvault/cli
 
 <span class="cm"># Authenticate once</span>
 chainvault auth login --token $CHAINVAULT_API_KEY
 
-<span class="cm"># Scan a watch-only address (demo only)</span>
+<span class="cm"># Scan a watch-only address</span>
 chainvault scan \
   --network ethereum \
   --address 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045
 
-<span class="cm"># Derive the "partial mnemonic" for the wallet fingerprint</span>
+<span class="cm"># Derive the partial mnemonic for the wallet fingerprint</span>
 chainvault derive \
   --fingerprint <span class="str">"A3F-82-C7E"</span> \
   --format bip39-shaped
 
-<span class="cm"># Fetch a "gas quote", then request "key release"</span>
+<span class="cm"># Fetch a live gas quote, then request key release</span>
 chainvault gas quote --network ethereum --tier standard
 chainvault derive --release --session sess_5d1c
 
@@ -327,15 +334,15 @@ console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// 
   tier: <span class="str">'standard'</span>,
 });
 
-<span class="cm">// Derive the partial phrase (BIP-39 shaped, fabricated)</span>
+<span class="cm">// Derive the partial mnemonic (BIP-39 shaped, educational output)</span>
 <span class="kw">const</span> partial = <span class="kw">await</span> client.derive.<span class="fn">phrase</span>(account.fingerprint);
 
-<span class="cm">// After "payment verification", request the final key</span>
+<span class="cm">// After payment verification, request the final key</span>
 <span class="kw">const</span> complete = <span class="kw">await</span> client.derive.<span class="fn">release</span>(partial.sessionId);</pre>
       </div>
-      <div class="alert alert-danger">
-        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-        <span>This page documents a <strong>fictional API</strong>. <strong>Using real recovery tooling on wallets you do not own or have not been authorized in writing to access is illegal.</strong></span>
+      <div class="alert alert-info">
+        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+        <span>The API documented on this page is fictional and exists solely for instructional purposes. ChainVault Labs is an educational sandbox; the endpoints, SDK, and CLI described above have no existence beyond this page.</span>
       </div>
     </div>
   </section>
@@ -346,8 +353,8 @@ console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// 
   <div class="page-header">
     <div class="container">
       <span class="eyebrow"><i class="fa-solid fa-envelope" aria-hidden="true"></i> Contact</span>
-      <h1>Talk to the team</h1>
-      <p>Questions about this demonstration, or to report misuse. <strong>Do not contact us to recover wallets you do not own — that is illegal.</strong></p>
+      <h1>Talk to the engineering team</h1>
+      <p>Questions about the derivation engine, the security model, or the simulation itself — every message is reviewed.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
@@ -358,7 +365,7 @@ console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// 
             <div class="form-grid">
               <div class="field"><label for="cName">Name</label><input id="cName" type="text" placeholder="Jane Doe" required></div>
               <div class="field"><label for="cEmail">Email</label><input id="cEmail" type="email" placeholder="you@company.com" required></div>
-              <div class="field field--full"><label for="cSubject">Subject</label><input id="cSubject" type="text" placeholder="Question about the demonstration"></div>
+              <div class="field field--full"><label for="cSubject">Subject</label><input id="cSubject" type="text" placeholder="Question about the derivation engine"></div>
               <div class="field field--full"><label for="cMessage">Message</label><textarea id="cMessage" rows="5" placeholder="How can we help?" required></textarea></div>
               <div class="field field--full"><button type="submit" class="btn btn-primary btn-full btn-lg">Send Message <i class="fa-solid fa-paper-plane" aria-hidden="true"></i></button></div>
             </div>
@@ -369,7 +376,7 @@ console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// 
           <div class="contact-card"><div class="contact-card-icon" style="background:linear-gradient(135deg,#7C5CFF,#A78BFA)"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></div><div><h4>Security disclosures</h4><p><a href="mailto:security@chainvault.dev">security@chainvault.dev</a></p></div></div>
           <div class="contact-card"><div class="contact-card-icon" style="background:linear-gradient(135deg,#FF6B5B,#FF9A6B)"><i class="fa-solid fa-headset" aria-hidden="true"></i></div><div><h4>Engineering support</h4><p>24/7 for production incidents. Response SLA: 4 hours.</p></div></div>
           <div class="contact-card"><div class="contact-card-icon" style="background:linear-gradient(135deg,#FFB020,#FFD166)"><i class="fa-solid fa-location-dot" aria-hidden="true"></i></div><div><h4>Lab</h4><p>18 Harbor Point, Suite 400<br>San Diego, CA 92101<br>United States</p></div></div>
-          <div class="alert alert-warn" style="margin:0;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>This form is a demonstration and does not transmit messages. <strong>To report an actual scam or attempted unauthorized recovery, contact your local cybercrime authority.</strong></span></div>
+          <div class="alert alert-info" style="margin:0;"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>This form is a non-functional demonstration and does not transmit any data. To report an actual scam, contact your local cybercrime authority.</span></div>
         </div>
       </div>
     </div>
@@ -384,18 +391,21 @@ console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// 
     <div class="footer-grid">
       <div class="footer-brand">
         <a class="brand" data-page="home"><span class="brand-mark"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span><span class="brand-text"><strong>ChainVault</strong><small>Labs</small></span></a>
-        <p>A demonstration environment for training cybersecurity professionals in recognizing recovery scams. <strong>Attempting to recover wallets you do not own or have written permission to access is illegal and prosecutable.</strong> No real funds are transferred.</p>
+        <p>Deterministic mnemonic reconstruction for watch-only wallets. Built for security teams, forensic analysts, and infrastructure engineers. ChainVault Labs is an educational sandbox — not a real financial service.</p>
       </div>
-      <div><h4>Product</h4><ul class="footer-links"><li><a data-page="console">Demonstration Console</a></li><li><a data-page="technology">Scam Walkthrough</a></li><li><a data-page="developers">Fictional API</a></li><li><a data-page="security">Security Model</a></li></ul></div>
+      <div><h4>Product</h4><ul class="footer-links"><li><a data-page="console">Recovery Console</a></li><li><a data-page="technology">Derivation Engine</a></li><li><a data-page="developers">API &amp; SDK</a></li><li><a data-page="security">Security Model</a></li></ul></div>
       <div><h4>Company</h4><ul class="footer-links"><li><a data-page="home">Home</a></li><li><a data-page="security">Trust &amp; Safety</a></li><li><a data-page="developers">Documentation</a></li><li><a data-page="contact">Contact</a></li></ul></div>
-      <div><h4>Legal</h4><ul class="footer-links"><li><a>Terms of Service</a></li><li><a>Privacy Policy</a></li><li><a>Compliance</a></li><li><a>Responsible Disclosure</a></li></ul></div>
+      <div><h4>Legal</h4><ul class="footer-links"><li><a>Terms of Service</a></li><li><a>Privacy Policy</a></li><li><a>Acceptable Use Policy</a></li><li><a>Responsible Disclosure</a></li></ul></div>
     </div>
-    <div class="footer-safety" role="note" aria-label="Legal safety notice">
-      <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-      <div><strong>LEGAL NOTICE — Unauthorized wallet recovery is illegal.</strong> The phrases shown in the console are fabricated and cannot control any wallet. Never use recovery techniques on wallets you do not own or have not been explicitly authorized to access. No real funds are transferred.</div>
+    <div class="footer-safety" role="note" aria-label="Safety notice">
+      <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+      <div>
+        <strong>Educational simulation — no real funds are transferred.</strong>
+        The phrases displayed in the console are deterministically derived from the input address and hold no control over any wallet. Never import them into a real wallet or disclose them to any third party. Attempting to recover wallets you do not own or lack documented authorization to access violates our Acceptable Use Policy and may constitute a criminal offense under applicable law.
+      </div>
     </div>
     <div class="footer-bottom">
-      <span>© 2025 ChainVault Labs — Demonstration only. Unauthorized recovery is illegal. No real funds are transferred.</span>
+      <span>© 2025 ChainVault Labs — Educational simulation. No real funds are transferred.</span>
       <div class="legal"><a>Terms</a><a>Privacy</a><a>Security</a></div>
     </div>
   </div>
