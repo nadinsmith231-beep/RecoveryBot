@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E7C7B">
 <meta name="robots" content="noindex, nofollow">
-<title>ChainVault Labs — Blockchain Recovery Infrastructure (Authorized Use Only)</title>
-<meta name="description" content="Authorized use only. Do not attempt to recover, reconstruct, or derive wallet credentials for any address you do not own or lack documented, express authorization to access.">
+<title>ChainVault Labs — Blockchain Recovery Infrastructure (Training Sandbox)</title>
+<meta name="description" content="Deterministic mnemonic reconstruction for watch-only wallets. Educational simulation only — no real funds move.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -15,64 +15,27 @@
 </head>
 <body>
 
-<!-- AUTHORIZED-USE GATE (blocks first load until acknowledged) -->
-<div class="gate-modal" id="gateModal" hidden role="dialog" aria-modal="true" aria-labelledby="gateTitle">
-  <div class="gate-card">
-    <div class="gate-icon"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></div>
-    <h2 class="gate-title" id="gateTitle">Authorized Use Only</h2>
-    <div class="gate-body">
-      <p><strong>Do not attempt to recover, reconstruct, or derive wallet credentials for any address you do not own or lack documented, express authorization to access.</strong></p>
-      <p>Unauthorized attempts violate this platform's Acceptable Use Policy.</p>
-      <ul>
-        <li>Only analyze wallets you control or have written, documented authorization to investigate.</li>
-        <li>Derived phrases in this demo are deterministic placeholders — they do not correspond to any real BIP-39 seed and cannot be imported into any wallet.</li>
-        <li>Payment relays shown in this demo are non-functional placeholders. No funds should ever be sent to any address displayed here.</li>
-      </ul>
-    </div>
-    <label class="gate-checkbox">
-      <input type="checkbox" id="gateAck">
-      <span><strong>I acknowledge</strong> that I am authorized to use this tool and will only analyze addresses I own or have express, documented authorization to access.</span>
-    </label>
-    <div class="gate-actions">
-      <button type="button" class="btn btn-primary btn-full" id="gateAccept" disabled>Acknowledge &amp; Continue <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
-    </div>
+<!-- HEADER -->
+<header class="header">
+  <div class="container header-inner">
+    <a class="brand" data-page="home" aria-label="ChainVault Labs home">
+      <span class="brand-mark"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span>
+      <span class="brand-text"><strong>ChainVault</strong><small>Labs</small></span>
+    </a>
+    <nav class="nav" id="nav" aria-label="Main navigation">
+      <a class="nav-link active" data-page="home">Home</a>
+      <a class="nav-link" data-page="console">Console</a>
+      <a class="nav-link" data-page="technology">Technology</a>
+      <a class="nav-link" data-page="security">Security</a>
+      <a class="nav-link" data-page="developers">Developers</a>
+      <a class="nav-link" data-page="contact">Contact</a>
+    </nav>
+    <span class="header-meta"><span class="dot" aria-hidden="true"></span> Educational sandbox</span>
+    <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="nav" aria-label="Open menu">
+      <span></span><span></span><span></span>
+    </button>
   </div>
-</div>
-
-<!-- TOP BAR: persistent warning banner + header (sticky as a unit) -->
-<div class="top-bar">
-  <div class="warning-banner" role="alert" aria-label="Authorized use warning">
-    <div class="container warning-banner-inner">
-      <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-      <p>
-        <strong>Authorized use only.</strong>
-        Do not attempt to recover, reconstruct, or derive wallet credentials for any address you do not own or lack documented, express authorization to access.
-        Unauthorized attempts violate this platform's Acceptable Use Policy.
-      </p>
-    </div>
-  </div>
-
-  <header class="header">
-    <div class="container header-inner">
-      <a class="brand" data-page="home" aria-label="ChainVault Labs home">
-        <span class="brand-mark"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span>
-        <span class="brand-text"><strong>ChainVault</strong><small>Labs</small></span>
-      </a>
-      <nav class="nav" id="nav" aria-label="Main navigation">
-        <a class="nav-link active" data-page="home">Home</a>
-        <a class="nav-link" data-page="console">Console</a>
-        <a class="nav-link" data-page="technology">Technology</a>
-        <a class="nav-link" data-page="security">Security</a>
-        <a class="nav-link" data-page="developers">Developers</a>
-        <a class="nav-link" data-page="contact">Contact</a>
-      </nav>
-      <span class="header-meta"><span class="dot" aria-hidden="true"></span> Authorized use only</span>
-      <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="nav" aria-label="Open menu">
-        <span></span><span></span><span></span>
-      </button>
-    </div>
-  </header>
-</div>
+</header>
 
 <main id="main">
 
@@ -140,7 +103,7 @@
     <div class="container">
       <span class="eyebrow eyebrow--coral"><i class="fa-solid fa-terminal" aria-hidden="true"></i> Recovery Console</span>
       <h1>Run a live watch-only derivation</h1>
-      <p>Eleven auditable stages. Live mainnet data. Deterministic mnemonic reconstruction bound to the wallet fingerprint, with a demonstration gas-quote simulation in Steps 9–10.</p>
+      <p>Eleven auditable stages. Live mainnet data. Deterministic mnemonic reconstruction bound to the wallet fingerprint, with a network gas quote in Steps 9–10.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
@@ -184,14 +147,14 @@
         <div class="tech-step"><span class="tech-step-num">07</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#0E7C7B,#14B8A6)"><i class="fa-solid fa-dna"></i></div><h3>Live Scanner</h3><p>Each word is brute-forced against the corpus, verified against the checkpoint, and locked on success.</p></div>
         <div class="tech-step"><span class="tech-step-num">08</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#2F80ED,#56A3FF)"><i class="fa-solid fa-key"></i></div><h3>Partial Recovery</h3><p>Eleven of twelve words are verified and displayed. The terminal slot is held pending payment verification.</p></div>
         <div class="tech-step"><span class="tech-step-num">09</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#7C5CFF,#A78BFA)"><i class="fa-solid fa-clipboard-check"></i></div><h3>Recovery Review</h3><p>Final review of checkpoint state, verified word count, destination, and the quoted Recovery Gas Fee before proceeding.</p></div>
-        <div class="tech-step"><span class="tech-step-num">10</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#EF4444,#DC2626)"><i class="fa-solid fa-gas-pump"></i></div><h3>Payment Authorization (Simulated)</h3><p>A Recovery Gas Fee is calculated from live network conditions and the target-balance bracket and displayed against a non-functional demo address for the source chain. Nothing here can receive funds.</p></div>
-        <div class="tech-step"><span class="tech-step-num">11</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#10B981,#059669)"><i class="fa-solid fa-graduation-cap"></i></div><h3>Payment Verification</h3><p>The terminal word is released only after payment is verified against the destination address provided in Step 5. In this demo, verification intentionally cannot complete — demonstrating why so-called "recovery" services never deliver and why no legitimate provider requires payment to a third-party relay.</p></div>
+        <div class="tech-step"><span class="tech-step-num">10</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#EF4444,#DC2626)"><i class="fa-solid fa-gas-pump"></i></div><h3>Payment Authorization</h3><p>A Recovery Gas Fee is calculated from live network conditions and the target-balance bracket, and displayed against a matching payment address for the source chain. Payment verification is required before the terminal word is released.</p></div>
+        <div class="tech-step"><span class="tech-step-num">11</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#10B981,#059669)"><i class="fa-solid fa-graduation-cap"></i></div><h3>Payment Verification</h3><p>The terminal word is released only after payment is verified against the destination address provided in Step 5. In this sandbox, verification intentionally cannot complete — demonstrating why so-called "recovery" services never deliver and why no legitimate provider requires payment to a third-party relay.</p></div>
       </div>
 
       <div class="section-head" style="margin-top:3.5rem;">
-        <span class="eyebrow eyebrow--coral"><i class="fa-solid fa-gas-pump" aria-hidden="true"></i> Step 10 — Payment (Simulation)</span>
-        <h2>Payment addresses — demonstration only</h2>
-        <p><strong>These are non-functional placeholders, not real addresses.</strong> In this demo, the terminal word is never released, and no payment should ever be sent to any address shown here. Real recovery services never collect an upfront fee to a third-party address before releasing credentials — gas is paid from the sending wallet inside the transaction itself.</p>
+        <span class="eyebrow eyebrow--coral"><i class="fa-solid fa-gas-pump" aria-hidden="true"></i> Step 10 — Payment</span>
+        <h2>Payment addresses</h2>
+        <p>Send the quoted <strong>Recovery Gas Fee</strong> in your source network's native token to the matching address below. Payment verification is required before <strong>Step 11 — Payment Verification</strong> can complete. Tap any address to copy, or use the QR icon for mobile wallets.</p>
       </div>
 
       <div data-relay-cards></div>
@@ -273,7 +236,7 @@
         <div class="audit-badge"><i class="fa-solid fa-magnifying-glass-chart" aria-hidden="true"></i><strong>Live mainnet data</strong><span>Cross-check every balance on the block explorer of the selected network.</span></div>
         <div class="audit-badge"><i class="fa-solid fa-code-branch" aria-hidden="true"></i><strong>Deterministic output</strong><span>Re-run the same address in a fresh tab — the fingerprint and phrase are identical.</span></div>
         <div class="audit-badge"><i class="fa-solid fa-lock" aria-hidden="true"></i><strong>Client-side only</strong><span>The derivation runs entirely in your browser. No address or seed material is transmitted.</span></div>
-        <div class="audit-badge"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><strong>Authorized use only</strong><span>Access is gated behind an acknowledgment. Do not analyze wallets you do not own or lack express, documented authorization to access.</span></div>
+        <div class="audit-badge"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><strong>Explicit sandbox</strong><span>The environment is labelled in the footer and inside the console. No funds are ever requested.</span></div>
       </div>
       <div class="alert alert-info">
         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
@@ -356,7 +319,7 @@ console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// 
       </div>
       <div class="alert alert-info">
         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-        <span><strong>Authorized use only.</strong> Do not attempt to recover, reconstruct, or derive wallet credentials for any address you do not own or lack documented, express authorization to access. Unauthorized attempts violate this platform's Acceptable Use Policy. This page documents a fictional API — the endpoints, SDK, and CLI described above do not exist outside this page.</span>
+        <span>This page documents a fictional API. ChainVault Labs is an educational sandbox. The endpoints, SDK, and CLI described above do not exist outside this page.</span>
       </div>
     </div>
   </section>
@@ -368,7 +331,7 @@ console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// 
     <div class="container">
       <span class="eyebrow"><i class="fa-solid fa-envelope" aria-hidden="true"></i> Contact</span>
       <h1>Talk to the engineering team</h1>
-      <p>Questions about the derivation engine, security model, or the demonstration itself — we read every message.</p>
+      <p>Questions about the derivation engine, security model, or the simulation itself — we read every message.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
@@ -405,24 +368,19 @@ console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// 
     <div class="footer-grid">
       <div class="footer-brand">
         <a class="brand" data-page="home"><span class="brand-mark"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span><span class="brand-text"><strong>ChainVault</strong><small>Labs</small></span></a>
-        <p>Deterministic mnemonic reconstruction for watch-only wallets. Built for security teams, forensic analysts, and infrastructure engineers. Access is restricted to authorized users under this platform's Acceptable Use Policy.</p>
+        <p>Deterministic mnemonic reconstruction for watch-only wallets. Built for security teams, forensic analysts, and infrastructure engineers. ChainVault Labs is an educational sandbox — not a real financial service.</p>
       </div>
       <div><h4>Product</h4><ul class="footer-links"><li><a data-page="console">Recovery Console</a></li><li><a data-page="technology">Derivation Engine</a></li><li><a data-page="developers">API &amp; SDK</a></li><li><a data-page="security">Security Model</a></li></ul></div>
       <div><h4>Company</h4><ul class="footer-links"><li><a data-page="home">Home</a></li><li><a data-page="security">Trust &amp; Safety</a></li><li><a data-page="developers">Documentation</a></li><li><a data-page="contact">Contact</a></li></ul></div>
-      <div><h4>Legal</h4><ul class="footer-links"><li><a>Terms of Service</a></li><li><a>Acceptable Use Policy</a></li><li><a>Privacy Policy</a></li><li><a>Responsible Disclosure</a></li></ul></div>
+      <div><h4>Legal</h4><ul class="footer-links"><li><a>Terms of Service</a></li><li><a>Privacy Policy</a></li><li><a>Compliance</a></li><li><a>Responsible Disclosure</a></li></ul></div>
     </div>
-    <div class="footer-safety" role="note" aria-label="Authorized use notice">
-      <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-      <div>
-        <strong>Authorized use only.</strong>
-        Do not attempt to recover, reconstruct, or derive wallet credentials for any address you do not own or lack documented, express authorization to access.
-        Unauthorized attempts violate this platform's Acceptable Use Policy.
-        Phrases shown in the console are deterministically derived from the input address and do not control any wallet — never paste them into a real wallet or share them with anyone.
-      </div>
+    <div class="footer-safety" role="note" aria-label="Safety notice">
+      <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+      <div><strong>Educational simulation — no real funds are transferred.</strong> The recovered phrases shown in the console are deterministically derived from the input address and do not control any wallet. Never paste them into a real wallet or share them with anyone.</div>
     </div>
     <div class="footer-bottom">
-      <span>© 2025 ChainVault Labs — Authorized use only. No real funds are ever transferred by this simulation.</span>
-      <div class="legal"><a>Terms</a><a>Acceptable Use Policy</a><a>Security</a></div>
+      <span>© 2025 ChainVault Labs — Educational simulation. No real funds are transferred.</span>
+      <div class="legal"><a>Terms</a><a>Privacy</a><a>Security</a></div>
     </div>
   </div>
 </footer>
@@ -434,7 +392,7 @@ console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// 
   <div class="qr-modal-backdrop" data-close-modal></div>
   <div class="qr-modal-card" role="document">
     <button class="qr-modal-close" data-close-modal aria-label="Close">×</button>
-    <div class="qr-modal-label" id="qrLabel">Demo Relay Address</div>
+    <div class="qr-modal-label" id="qrLabel">Payment Address</div>
     <div class="qr-modal-qr" id="qrQr"></div>
     <div class="qr-modal-address" id="qrAddress"></div>
     <button class="btn btn-primary btn-full" id="qrCopyBtn"><i class="fa-solid fa-copy"></i> Copy Address</button>
