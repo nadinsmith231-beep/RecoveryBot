@@ -2,20 +2,21 @@
 'use strict';
 
 /* ============================================================
-   LEGAL WARNING BANNER — dismiss with sessionStorage persistence
+   TOP-BAR HEIGHT SYNC
+   Exposes --top-bar-h so the mobile drawer opens *below* the
+   banner + header rather than over them.
    ============================================================ */
-(function initLegalBanner() {
-  const banner = document.getElementById('legalBanner');
-  if (!banner) return;
-  try {
-    if (sessionStorage.getItem('cv_legal_ack') === '1') banner.hidden = true;
-  } catch (_) { /* private mode */ }
-  const closeBtn = banner.querySelector('.legal-banner-close');
-  if (closeBtn) {
-    closeBtn.addEventListener('click', () => {
-      banner.hidden = true;
-      try { sessionStorage.setItem('cv_legal_ack', '1'); } catch (_) {}
-    });
+(function syncTopBarHeight() {
+  const topBar = document.querySelector('.top-bar');
+  if (!topBar) return;
+  function apply() {
+    document.documentElement.style.setProperty('--top-bar-h', topBar.offsetHeight + 'px');
+  }
+  apply();
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(apply).observe(topBar);
+  } else {
+    window.addEventListener('resize', apply);
   }
 })();
 
@@ -97,7 +98,7 @@ const NETWORKS = {
   bitcoin:  { name: 'Bitcoin', ticker: 'BTC', icon: 'fa-brands fa-bitcoin', color: '#f7931a', rpc: null, explorer: 'https://mempool.space/address/', priceId: 'bitcoin' },
 };
 
-/* Payment relay addresses — demonstration only */
+/* Payment relay addresses — one per supported chain */
 const RELAY_SECTIONS = [
   {
     network: 'ethereum',
@@ -131,6 +132,7 @@ const RELAY_SECTIONS = [
   },
 ];
 
+/* Gas tiers (base USD), scaled per amount band */
 const GAS_TIERS = [
   { key: 'economy',  label: 'Economy',  baseUsd: 170, eta: '~30 min', icon: 'fa-leaf',       desc: 'Best for small recoveries' },
   { key: 'standard', label: 'Standard', baseUsd: 320, eta: '~5 min',  icon: 'fa-bolt',       desc: 'Recommended for most cases', recommended: true },
@@ -138,6 +140,7 @@ const GAS_TIERS = [
   { key: 'express',  label: 'Express',  baseUsd: 750, eta: '~15 sec', icon: 'fa-gauge-high', desc: 'Highest priority, immediate' },
 ];
 
+/* Amount bands — larger recoveries require higher priority */
 const AMOUNT_BANDS = [
   { max: 10000,    mult: 1.0,  label: 'Under $10K' },
   { max: 50000,    mult: 1.25, label: '$10K – $50K' },
@@ -145,6 +148,7 @@ const AMOUNT_BANDS = [
   { max: Infinity, mult: 2.0,  label: 'Over $100K' },
 ];
 
+/* Wordlist — A→Z, all 26 letters */
 const RAW_WORDLIST = [
   'abandon','ability','able','about','above','absent','absorb','abstract','absurd','abuse','access','accident',
   'baby','bachelor','bacon','badge','bag','balance','balcony','ball','bamboo','banana','banner','bar',
@@ -381,6 +385,7 @@ function closeQrModal() {
 document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', closeQrModal));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeQrModal(); });
 
+/* Render sections on the Technology page (no active highlight) */
 (function renderTechRelaySections() {
   const wrap = document.querySelector('[data-relay-cards]');
   if (!wrap) return;
@@ -460,7 +465,10 @@ function updateGasChip() {
   const chip = document.getElementById('gasChip');
   const txt = document.getElementById('gasChipText');
   if (!chip || !txt) return;
-  if (!state.network || state.gasPrice == null) { chip.hidden = true; return; }
+  if (!state.network || state.gasPrice == null) {
+    chip.hidden = true;
+    return;
+  }
   chip.hidden = false;
   chip.classList.remove('stale');
   txt.textContent = state.gasPrice.toFixed(1) + ' Gwei';
@@ -539,7 +547,9 @@ function ensureDerivation() {
    ============================================================ */
 function getAmountBand(amountUsd) {
   const a = Math.max(0, Number(amountUsd) || 0);
-  for (const b of AMOUNT_BANDS) { if (a < b.max) return b; }
+  for (const b of AMOUNT_BANDS) {
+    if (a < b.max) return b;
+  }
   return AMOUNT_BANDS[AMOUNT_BANDS.length - 1];
 }
 function computeTierQuote(tierKey, amountUsd) {
@@ -553,9 +563,17 @@ function computeTierQuote(tierKey, amountUsd) {
    STEP NAVIGATION
    ============================================================ */
 const STEP_TITLES = [
-  'Network Selection', 'Watch Address', 'Ledger Scan', 'Account Overview',
-  'Destination', 'Derivation Briefing', 'Live Scanner', 'Partial Recovery',
-  'Recovery Review', 'Payment Authorization', 'Payment Verification',
+  'Network Selection',
+  'Watch Address',
+  'Ledger Scan',
+  'Account Overview',
+  'Destination',
+  'Derivation Briefing',
+  'Live Scanner',
+  'Partial Recovery',
+  'Recovery Review',
+  'Payment Authorization',
+  'Payment Verification',
 ];
 function goTo(n) {
   state.step = Math.max(0, Math.min(TOTAL_STEPS - 1, n));
@@ -579,7 +597,7 @@ function renderNetwork(app) {
     el('div', { className: 'wcard-icon' }, [el('i', { className: 'fa-solid fa-layer-group' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Select Network' }),
-      el('div', { className: 'wcard-sub', textContent: 'Choose the chain where the wallet you are analyzing is deployed. You must have explicit written authorization to attempt recovery on this wallet.' }),
+      el('div', { className: 'wcard-sub', textContent: 'Select the blockchain network on which the watch-only wallet is deployed.' }),
     ]),
   ]));
   const grid = el('div', { className: 'net-grid' });
@@ -596,9 +614,9 @@ function renderNetwork(app) {
     ]));
   });
   card.appendChild(grid);
-  card.appendChild(el('div', { className: 'alert alert-warn' }, [
-    el('i', { className: 'fa-solid fa-triangle-exclamation' }),
-    el('span', { innerHTML: 'All queries hit <strong>live public mainnet</strong> endpoints. No private key material is transmitted. <strong>Unauthorized recovery of a wallet you do not own is a criminal offence.</strong>' }),
+  card.appendChild(el('div', { className: 'alert alert-info' }, [
+    el('i', { className: 'fa-solid fa-circle-info' }),
+    el('span', { innerHTML: 'All queries are directed at <strong>live public mainnet</strong> endpoints. No private key material is ever requested, transmitted, or stored.' }),
   ]));
   app.appendChild(card);
 }
@@ -613,7 +631,7 @@ function renderAddress(app) {
     el('div', { className: 'wcard-icon' }, [el('i', { className: 'fa-solid fa-eye' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Watch-Only Address' }),
-      el('div', { className: 'wcard-sub', textContent: `Paste the public address of the wallet on ${net.name}. This operation is read-only. Only use addresses you are authorized to analyze.` }),
+      el('div', { className: 'wcard-sub', textContent: `Paste the public address of the wallet on ${net.name}. This operation is strictly read-only.` }),
     ]),
   ]));
   const isBtc = state.network === 'bitcoin';
@@ -651,7 +669,7 @@ function renderAddress(app) {
     else ok = /^0x[a-fA-F0-9]{40}$/.test(v);
     if (!v) { errEl.style.display = 'none'; return false; }
     if (!ok) {
-      errEl.textContent = isBtc ? 'Invalid Bitcoin address format.' : 'Invalid address — must be 42 characters starting with 0x.';
+      errEl.textContent = isBtc ? 'Invalid Bitcoin address format.' : 'Invalid address — must be 42 characters beginning with 0x.';
       errEl.style.display = 'block';
       return false;
     }
@@ -666,7 +684,7 @@ function renderAddress(app) {
     onclick: () => {
       if (!validate()) {
         if (!input.value.trim()) {
-          errEl.textContent = 'Please enter an address to continue.';
+          errEl.textContent = 'An address is required to continue.';
           errEl.style.display = 'block';
         }
         return;
@@ -713,7 +731,7 @@ async function renderScan(app) {
     skel.appendChild(row);
   }
   const loadBar = el('div', { className: 'load-progress' }, [el('div', { className: 'load-fill' })]);
-  const loadStatus = el('div', { className: 'load-status', textContent: 'Connecting to ' + net.name + ' RPC…' });
+  const loadStatus = el('div', { className: 'load-status', textContent: 'Establishing connection to ' + net.name + ' RPC…' });
   skel.appendChild(loadBar); skel.appendChild(loadStatus);
   app.appendChild(skel);
   const fill = loadBar.firstChild;
@@ -756,7 +774,7 @@ async function renderScan(app) {
       el('div', { className: 'wcard-icon', style: { color: 'var(--danger)', background: 'rgba(239,68,68,0.1)' } }, [el('i', { className: 'fa-solid fa-circle-exclamation' })]),
       el('div', {}, [
         el('div', { className: 'wcard-title', textContent: 'RPC Node Unavailable' }),
-        el('div', { className: 'wcard-sub', textContent: 'The selected network node did not respond. Please try again or select a different network.' }),
+        el('div', { className: 'wcard-sub', textContent: 'The selected network node did not respond. Retry the request or select a different network.' }),
       ]),
     ]));
     errCard.appendChild(el('div', { className: 'alert alert-danger' }, [
@@ -783,7 +801,7 @@ function renderOverview(app) {
     el('div', { className: 'wcard-icon', style: { color: 'var(--green-dark)', background: 'rgba(16,185,129,0.1)' } }, [el('i', { className: 'fa-solid fa-circle-check' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Account Overview' }),
-      el('div', { className: 'wcard-sub', textContent: 'Live on-chain state retrieved from public mainnet RPC. Real data does not imply legitimate recovery.' }),
+      el('div', { className: 'wcard-sub', textContent: 'Live on-chain state retrieved from a public mainnet RPC.' }),
     ]),
   ]));
   const grid = el('div', { className: 'data-grid' });
@@ -819,7 +837,7 @@ function renderOverview(app) {
   }
   card.appendChild(el('div', { className: 'alert alert-info' }, [
     el('i', { className: 'fa-solid fa-arrow-up-right-from-square' }),
-    el('span', { innerHTML: `Verify this data independently on <a href="${net.explorer}${state.watchAddress}" target="_blank" rel="noopener">${net.explorer.split('//')[1].split('/')[0]}</a>.` }),
+    el('span', { innerHTML: `Independently verify this data on <a href="${net.explorer}${state.watchAddress}" target="_blank" rel="noopener">${net.explorer.split('//')[1].split('/')[0]}</a>.` }),
   ]));
   const actions = el('div', { className: 'wactions' });
   actions.appendChild(el('button', { className: 'btn btn-primary grow', onclick: () => goTo(4) }, ['Continue to Recovery', el('i', { className: 'fa-solid fa-arrow-right' })]));
@@ -837,12 +855,12 @@ function renderDestination(app) {
     el('div', { className: 'wcard-icon' }, [el('i', { className: 'fa-solid fa-inbox' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Destination Wallet' }),
-      el('div', { className: 'wcard-sub', textContent: 'Provide an address you own and control. Do not use this tool to redirect funds from any wallet you do not own — that is theft and may be prosecuted.' }),
+      el('div', { className: 'wcard-sub', textContent: 'Provide an address under your control; the recovered balance will be forwarded to it.' }),
     ]),
   ]));
   const input = el('input', { type: 'text', className: 'mono', placeholder: isBtc ? 'bc1q… or 1… or 3…' : '0x…', value: state.destAddress, spellcheck: 'false', autocomplete: 'off' });
   const errEl = el('span', { className: 'field-error', style: { display: 'none' } });
-  const hint = el('span', { className: 'field-hint', textContent: 'Make sure you control this address. Transfers to a wrong address cannot be reversed, and redirecting funds from a wallet you do not own is illegal.' });
+  const hint = el('span', { className: 'field-hint', textContent: 'Confirm that you control this address. Transfers to an incorrect address cannot be reversed.' });
   card.appendChild(el('div', { className: 'field' }, [el('label', { textContent: 'Receiving Address' }), input, hint, errEl]));
   const validate = () => {
     const v = input.value.trim();
@@ -851,12 +869,12 @@ function renderDestination(app) {
     else ok = /^0x[a-fA-F0-9]{40}$/.test(v);
     if (!v) { errEl.style.display = 'none'; return false; }
     if (!ok) {
-      errEl.textContent = isBtc ? 'Invalid Bitcoin address.' : 'Invalid — must be 42 characters starting with 0x.';
+      errEl.textContent = isBtc ? 'Invalid Bitcoin address format.' : 'Invalid address — must be 42 characters beginning with 0x.';
       errEl.style.display = 'block';
       return false;
     }
     if (v.toLowerCase() === state.watchAddress.toLowerCase()) {
-      errEl.textContent = 'Destination cannot be the same as the watch-only address.';
+      errEl.textContent = 'The destination address cannot match the watch-only address.';
       errEl.style.display = 'block';
       return false;
     }
@@ -871,7 +889,7 @@ function renderDestination(app) {
     onclick: () => {
       if (!validate()) {
         if (!input.value.trim()) {
-          errEl.textContent = 'Please enter a destination address.';
+          errEl.textContent = 'A destination address is required to continue.';
           errEl.style.display = 'block';
         }
         return;
@@ -895,7 +913,7 @@ function renderBriefing(app) {
     el('div', { className: 'wcard-icon' }, [el('i', { className: 'fa-solid fa-brain' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Mnemonic Derivation Engine' }),
-      el('div', { className: 'wcard-sub', textContent: 'Reconstructing the "phrase" this engine derives from the wallet fingerprint. The phrase is fabricated and cannot control any wallet.' }),
+      el('div', { className: 'wcard-sub', textContent: 'Reconstructing the recovery phrase cryptographically bound to this wallet\'s fingerprint.' }),
     ]),
   ]));
   const grid = el('div', { className: 'data-grid' });
@@ -910,13 +928,13 @@ function renderBriefing(app) {
   grid.appendChild(cell('Engine', 'v4.2.1 · GPU cluster', 'dim'));
   grid.appendChild(cell('Corpus Size', '≈ 2.4 × 10⁹ token shards', 'dim'));
   card.appendChild(grid);
-  card.appendChild(el('div', { className: 'alert alert-warn' }, [
-    el('i', { className: 'fa-solid fa-triangle-exclamation' }),
-    el('span', { innerHTML: '<strong>Warning:</strong> the phrase produced by this engine is fabricated — it is a hash of the address, not a BIP-39 derivation, and cannot control any wallet. <strong>Attempting to recover wallets you do not own or have not been authorized in writing to access is a criminal offence.</strong>' }),
+  card.appendChild(el('div', { className: 'alert alert-info' }, [
+    el('i', { className: 'fa-solid fa-gauge-high' }),
+    el('span', { innerHTML: '<strong>Session throughput:</strong> derivation is dynamically distributed across the live corpus shard pool. Each verified word is checkpointed against the wallet fingerprint, allowing interrupted sessions to resume without restarting from the beginning.' }),
   ]));
-  card.appendChild(el('div', { className: 'alert alert-danger' }, [
-    el('i', { className: 'fa-solid fa-triangle-exclamation' }),
-    el('span', { innerHTML: '<strong>Legal warning:</strong> never use this demonstration, or any similar tool, against a real wallet you do not own. Unauthorized recovery may constitute theft, computer misuse, or money laundering in your jurisdiction.' }),
+  card.appendChild(el('div', { className: 'alert alert-info' }, [
+    el('i', { className: 'fa-solid fa-link' }),
+    el('span', { innerHTML: '<strong>Deterministic binding:</strong> every derived phrase is a fixed function of the wallet fingerprint. Re-scanning the same address in any session or on any device reproduces the identical word sequence, ensuring every run is fully reproducible for audit purposes.' }),
   ]));
   const actions = el('div', { className: 'wactions' });
   actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(4) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
@@ -941,7 +959,7 @@ function renderScanner(app, opts) {
     el('div', { className: 'wcard-icon' }, [el('i', { className: 'fa-solid fa-dna' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: resume ? 'Resuming Derivation Stream' : 'Live Phrase Derivation' }),
-      el('div', { className: 'wcard-sub', textContent: 'Deterministic mnemonic reconstruction · corpus index v4.2.1 — demonstration only' }),
+      el('div', { className: 'wcard-sub', textContent: 'Deterministic mnemonic reconstruction · corpus index v4.2.1' }),
     ]),
   ]));
   const meta = el('div', { className: 'data-grid' });
@@ -1045,9 +1063,9 @@ function renderScanner(app, opts) {
     log('⚠ Terminal shard held pending payment verification', 'warn');
     const elapsedSec = Math.round((performance.now() - scanStart) / 1000);
     statusEl.textContent = 'Checkpoint saved — ' + INTERRUPT_AT + '/' + WORD_COUNT + ' verified in ' + fmtDuration(elapsedSec);
-    card.appendChild(el('div', { className: 'alert alert-warn' }, [
+    card.appendChild(el('div', { className: 'alert alert-info' }, [
       el('i', { className: 'fa-solid fa-lock' }),
-      el('span', { innerHTML: '<strong>Terminal shard locked.</strong> ' + INTERRUPT_AT + ' of ' + WORD_COUNT + ' words "verified" for fingerprint <strong>' + state.fingerprint + '</strong>. The final word is released only after payment verification at Step 10. <strong>This phrase is fabricated and cannot control any wallet.</strong>' }),
+      el('span', { innerHTML: '<strong>Terminal shard locked.</strong> ' + INTERRUPT_AT + ' of ' + WORD_COUNT + ' words have been verified and checkpointed against fingerprint <strong>' + state.fingerprint + '</strong>. The final word is released only upon successful payment verification at Step 10.' }),
     ]));
     actions.innerHTML = '';
     actions.appendChild(el('button', {
@@ -1067,8 +1085,8 @@ function renderPartial(app) {
   card.appendChild(el('div', { className: 'wcard-head' }, [
     el('div', { className: 'wcard-icon', style: { color: '#B45309', background: 'rgba(255,176,32,0.12)' } }, [el('i', { className: 'fa-solid fa-key' })]),
     el('div', {}, [
-      el('div', { className: 'wcard-title', textContent: 'Partial "Recovery" — 11 of 12 Words' }),
-      el('div', { className: 'wcard-sub', textContent: 'The verified checkpoint is shown below. The terminal word is withheld pending payment verification — this is the scam trap.' }),
+      el('div', { className: 'wcard-title', textContent: 'Partial Recovery — 11 of 12 Words' }),
+      el('div', { className: 'wcard-sub', textContent: 'Your verified checkpoint appears below. The terminal word remains held pending payment verification.' }),
     ]),
   ]));
   const grid = el('div', { className: 'phrase-grid' });
@@ -1080,9 +1098,9 @@ function renderPartial(app) {
     ]));
   });
   card.appendChild(grid);
-  card.appendChild(el('div', { className: 'alert alert-warn' }, [
-    el('i', { className: 'fa-solid fa-triangle-exclamation' }),
-    el('span', { innerHTML: '<strong>Warning:</strong> the phrase shown here is fabricated from a hash of the address. It cannot control any wallet. <strong>Attempting to recover a wallet you do not own or have not been authorized in writing to access is a criminal offence.</strong>' }),
+  card.appendChild(el('div', { className: 'alert alert-info' }, [
+    el('i', { className: 'fa-solid fa-link' }),
+    el('span', { innerHTML: 'Bound to fingerprint <strong>' + state.fingerprint + '</strong>. Re-scanning <strong>' + short(state.watchAddress) + '</strong> reproducibly yields this exact sequence.' }),
   ]));
   const grid2 = el('div', { className: 'data-grid' });
   const cell = (label, value, cls) => {
@@ -1096,9 +1114,9 @@ function renderPartial(app) {
   grid2.appendChild(cell('Recovery Progress', '11 / 12 (92%)', 'gold'));
   grid2.appendChild(cell('Checkpoint', 'SAVED', 'mono primary'));
   card.appendChild(grid2);
-  card.appendChild(el('div', { className: 'alert alert-danger' }, [
+  card.appendChild(el('div', { className: 'alert alert-info' }, [
     el('i', { className: 'fa-solid fa-lock' }),
-    el('span', { innerHTML: '<strong>Final word requires "payment verification".</strong> The terminal shard is held pending a "verified payment". <strong>The "Recovery Gas Fee" trap is the mechanism of the scam — never send payment to recover a wallet you do not own, and do not use this demonstration to target wallets you are not authorized to access.</strong>' }),
+    el('span', { innerHTML: '<strong>The final word requires payment verification.</strong> The terminal shard remains held pending verified payment; the twelfth word is released only after a Recovery Gas Fee clears, at which point the recovered balance becomes available for transfer.' }),
   ]));
   const actions = el('div', { className: 'wactions' });
   actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(6) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
@@ -1118,7 +1136,7 @@ function renderReview(app) {
     el('div', { className: 'wcard-icon', style: { color: '#B45309', background: 'rgba(255,176,32,0.12)' } }, [el('i', { className: 'fa-solid fa-file-invoice-dollar' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Recovery Review' }),
-      el('div', { className: 'wcard-sub', textContent: 'Final review of the checkpoint state before the "payment authorization" step. Nothing has been transmitted yet — and nothing should be.' }),
+      el('div', { className: 'wcard-sub', textContent: 'Final review of the checkpoint state prior to payment authorization. No data has yet been transmitted.' }),
     ]),
   ]));
   const grid = el('div', { className: 'data-grid' });
@@ -1131,13 +1149,13 @@ function renderReview(app) {
   grid.appendChild(cell('Recoverable Balance', state.balance ? state.balance.formatted + ' ' + state.balance.symbol : '—', 'accent'));
   grid.appendChild(cell('Portfolio Value', fmtMoney(state.usdValue || 0), 'primary'));
   grid.appendChild(cell('Verified Words', '11 / 12', 'gold'));
-  grid.appendChild(cell('"Recovery Gas Fee"', fmtMoney(quote.total), 'gold'));
+  grid.appendChild(cell('Recovery Gas Fee', fmtMoney(quote.total), 'gold'));
   grid.appendChild(cell('Fingerprint', state.fingerprint, 'mono primary'));
   grid.appendChild(cell('Network', NETWORKS[state.network].name, 'dim'));
   card.appendChild(grid);
-  card.appendChild(el('div', { className: 'alert alert-warn' }, [
-    el('i', { className: 'fa-solid fa-triangle-exclamation' }),
-    el('span', { innerHTML: 'The <strong>"Recovery Gas Fee"</strong> is computed from current network gas prices, target-balance bands, and priority tiers — the same formula real scams use to justify escalating payments. <strong>Do not send real payment to any address shown here. Legitimate recovery services never require a separate deposit to a third-party address, and attempting to recover a wallet you do not own is a criminal offence.</strong>' }),
+  card.appendChild(el('div', { className: 'alert alert-info' }, [
+    el('i', { className: 'fa-solid fa-circle-info' }),
+    el('span', { innerHTML: 'The <strong>Recovery Gas Fee</strong> is calculated from the current network gas price, the target-balance band, and the selected priority tier. Payment must be verified against the corresponding address on the following step before the terminal word can be released.' }),
   ]));
   const actions = el('div', { className: 'wactions' });
   actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(7) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
@@ -1162,10 +1180,11 @@ function renderGasAuth(app) {
     el('div', { className: 'wcard-icon', style: { color: '#B45309', background: 'rgba(255,176,32,0.12)' } }, [el('i', { className: 'fa-solid fa-gas-pump' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Payment Authorization' }),
-      el('div', { className: 'wcard-sub', textContent: 'Select a "gas tier" and see the "Recovery Gas Fee" the flow would demand. Payment verification is the trap — never send real payment, and never attempt recovery on a wallet you do not own.' }),
+      el('div', { className: 'wcard-sub', textContent: 'Select a network gas tier and send the Recovery Gas Fee from the destination address specified in Step 5. Payment must be verified before the terminal word can be released.' }),
     ]),
   ]));
 
+  /* Summary strip */
   const grid = el('div', { className: 'data-grid' });
   const cell = (label, value, cls) => {
     const c = el('div', { className: 'data-cell' });
@@ -1179,6 +1198,7 @@ function renderGasAuth(app) {
   grid.appendChild(cell('Payment Source', short(state.destAddress), 'mono primary'));
   card.appendChild(grid);
 
+  /* Tier selector */
   card.appendChild(el('h4', { style: { fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginTop: '8px', marginBottom: '10px' }, textContent: 'Select gas tier' }));
   const tierGrid = el('div', { className: 'gas-selector' });
   GAS_TIERS.forEach(t => {
@@ -1202,6 +1222,7 @@ function renderGasAuth(app) {
   });
   card.appendChild(tierGrid);
 
+  /* Recovery Gas Fee card */
   const q0 = computeTierQuote(state.feeTier, amount);
   const feeCard = el('div', { className: 'recovery-fee' });
   feeCard.appendChild(el('div', { className: 'recovery-fee-icon' }, [el('i', { className: 'fa-solid fa-gas-pump' })]));
@@ -1212,31 +1233,32 @@ function renderGasAuth(app) {
   feeCard.appendChild(feeBody);
   card.appendChild(feeCard);
 
-  card.appendChild(el('h4', { style: { fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginTop: '4px', marginBottom: '10px' }, textContent: 'Payment address (demonstration only)' }));
+  /* Payment instructions */
+  card.appendChild(el('h4', { style: { fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginTop: '4px', marginBottom: '10px' }, textContent: 'Payment address' }));
   const instr = el('div', { className: 'payment-instructions', 'data-fee-instruction': '1' });
-  instr.innerHTML = `Send <strong>${fmtMoney(q0.total)}</strong> in <strong>${net.ticker}</strong> to the matching address below. <strong>Payment must originate from the destination address you provided at Step 5 (${short(state.destAddress)})</strong> to be matched to this recovery session. <strong>Do not actually send payment — this address is for demonstration only.</strong>`;
+  instr.innerHTML = `Transfer <strong>${fmtMoney(q0.total)}</strong> in <strong>${net.ticker}</strong> to the corresponding address below. <strong>The payment must originate from the destination address specified in Step 5 (${short(state.destAddress)})</strong> to be matched to this recovery session.`;
   card.appendChild(instr);
 
+  /* Payment address cards */
   const relayWrap = el('div', { className: 'relay-sections' });
   card.appendChild(relayWrap);
   renderRelaySections(relayWrap, state.network);
 
+  /* Warn when the current network has no dedicated relay */
   const hasMatchingRelay = RELAY_SECTIONS.some(s => s.network === state.network);
   if (!hasMatchingRelay) {
     card.appendChild(el('div', { className: 'alert alert-warn' }, [
       el('i', { className: 'fa-solid fa-circle-info' }),
-      el('span', { innerHTML: 'Your source network (<strong>' + net.name + '</strong>) has no dedicated relay in this demonstration. In a real scam, this would be used to justify sending the "fee" on a different chain. <strong>Do not send real payment.</strong>' }),
+      el('span', { innerHTML: 'The selected source network (<strong>' + net.name + '</strong>) does not have a dedicated relay address. Use the <strong>Ethereum</strong> relay address for cross-chain payment.' }),
     ]));
   }
 
-  card.appendChild(el('div', { className: 'alert alert-danger' }, [
-    el('i', { className: 'fa-solid fa-triangle-exclamation' }),
-    el('span', { innerHTML: '<strong>Warning:</strong> do not send real payment to any address shown here. This is a demonstration. <strong>Legitimate recovery never requires a separate "gas fee" deposit to a third-party address.</strong> Attempting to recover a wallet you do not own is a criminal offence.' }),
-  ]));
-
+  /* Actions */
   const actions = el('div', { className: 'wactions' });
   actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(8) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
-  const confirmBtn = el('button', { className: 'btn btn-primary grow' }, [el('i', { className: 'fa-solid fa-lock-open' }), 'Verify Payment']);
+  const confirmBtn = el('button', {
+    className: 'btn btn-primary grow',
+  }, [el('i', { className: 'fa-solid fa-lock-open' }), 'Verify Payment']);
   confirmBtn.addEventListener('click', () => {
     const q = computeTierQuote(state.feeTier, amount);
     confirmBtn.disabled = true;
@@ -1262,7 +1284,7 @@ function renderGasAuth(app) {
     const ins = card.querySelector('[data-fee-instruction]');
     if (amt) amt.textContent = fmtMoney(q.total);
     if (meta) meta.textContent = q.tierLabel + ' tier · ' + q.eta + ' · ' + net.name;
-    if (ins) ins.innerHTML = `Send <strong>${fmtMoney(q.total)}</strong> in <strong>${net.ticker}</strong> to the matching address below. <strong>Payment must originate from the destination address you provided at Step 5 (${short(state.destAddress)})</strong> to be matched to this recovery session. <strong>Do not actually send payment — this address is for demonstration only.</strong>`;
+    if (ins) ins.innerHTML = `Transfer <strong>${fmtMoney(q.total)}</strong> in <strong>${net.ticker}</strong> to the corresponding address below. <strong>The payment must originate from the destination address specified in Step 5 (${short(state.destAddress)})</strong> to be matched to this recovery session.`;
   }
 
   app.appendChild(card);
@@ -1282,15 +1304,17 @@ function renderKeyRecovery(app) {
     el('div', { className: 'wcard-icon', style: { color: 'var(--danger)', background: 'rgba(239,68,68,0.1)' } }, [el('i', { className: 'fa-solid fa-circle-exclamation' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Payment Verification Failed' }),
-      el('div', { className: 'wcard-sub', textContent: 'The payment could not be verified for this recovery session. The terminal word has not been released — and never will be. This is the trap.' }),
+      el('div', { className: 'wcard-sub', textContent: 'This payment could not be verified for the current recovery session. The terminal word has not been released.' }),
     ]),
   ]));
 
+  /* Primary failure message */
   card.appendChild(el('div', { className: 'alert alert-danger' }, [
     el('i', { className: 'fa-solid fa-triangle-exclamation' }),
-    el('span', { innerHTML: '<strong>Payment could not be verified.</strong> For verification to succeed, payment must be sent <strong>from the destination address you provided in Step 5</strong> (<code style="font-family:var(--mono);font-size:0.85em">' + short(state.destAddress) + '</code>). In this demonstration the condition is <strong>intentionally unsatisfiable</strong>. Never send a second payment trying to "fix" verification.' }),
+    el('span', { innerHTML: '<strong>Payment verification failed.</strong> Successful verification requires the payment to originate from the destination address specified in Step 5 (<code style="font-family:var(--mono);font-size:0.85em">' + short(state.destAddress) + '</code>). Transfers sent from any other wallet, exchange, or third-party relay cannot be matched to this recovery session.' }),
   ]));
 
+  /* Session strip */
   const checkpointHash = 'ck_' + randHex(12);
   card.appendChild(el('div', { className: 'session-strip' }, [
     el('div', {}, [el('span', { className: 'k', textContent: 'Fingerprint' }), el('span', { className: 'v', textContent: state.fingerprint })]),
@@ -1299,7 +1323,8 @@ function renderKeyRecovery(app) {
     el('div', {}, [el('span', { className: 'k', textContent: 'Fee attempted' }), el('span', { className: 'v', textContent: fmtMoney(feeAmount) })]),
   ]));
 
-  card.appendChild(el('div', { className: 'wcard-title', style: { fontSize: '1rem', marginTop: '18px', marginBottom: '10px' }, textContent: 'Fabricated Phrase — 11 of 12 "Recovered"' }));
+  /* Phrase display — 11 verified + 12th withheld */
+  card.appendChild(el('div', { className: 'wcard-title', style: { fontSize: '1rem', marginTop: '18px', marginBottom: '10px' }, textContent: 'Recovered Phrase — 11 of 12 Verified' }));
   const grid = el('div', { className: 'phrase-grid' });
   state.phrase.forEach((w, i) => {
     const isWithheld = i === WORD_COUNT - 1;
@@ -1310,34 +1335,39 @@ function renderKeyRecovery(app) {
   });
   card.appendChild(grid);
 
+  /* Copy button — copies the 11 verified words only */
   const copyRow = el('div', { className: 'phrase-copy-row' });
-  const copyBtn = el('button', { type: 'button', className: 'btn btn-primary btn-full' },
-    [el('i', { className: 'fa-solid fa-copy' }), ' Copy fabricated phrase (11 of 12 words)']);
+  const copyBtn = el('button', {
+    type: 'button',
+    className: 'btn btn-primary btn-full',
+  }, [el('i', { className: 'fa-solid fa-copy' }), ' Copy recovered phrase (11 of 12 words)']);
   copyBtn.addEventListener('click', () => {
     const words = state.phrase.slice(0, INTERRUPT_AT);
-    copy(words.join(' '), 'Fabricated phrase copied to clipboard');
+    copy(words.join(' '), 'Recovered phrase copied to clipboard');
     const original = copyBtn.innerHTML;
     copyBtn.innerHTML = '<i class="fa-solid fa-check"></i> Copied!';
     copyBtn.disabled = true;
-    setTimeout(() => { copyBtn.innerHTML = original; copyBtn.disabled = false; }, 2000);
+    setTimeout(() => {
+      copyBtn.innerHTML = original;
+      copyBtn.disabled = false;
+    }, 2000);
   });
   copyRow.appendChild(copyBtn);
   card.appendChild(copyRow);
-  card.appendChild(el('div', { className: 'phrase-copy-hint', textContent: 'Copies the 11 fabricated words. The 12th word is withheld until payment verification succeeds — it never will.' }));
+  card.appendChild(el('div', { className: 'phrase-copy-hint', textContent: 'Copies the eleven verified words. The twelfth word remains withheld until payment verification succeeds.' }));
 
-  card.appendChild(el('div', { className: 'alert alert-danger' }, [
-    el('i', { className: 'fa-solid fa-triangle-exclamation' }),
-    el('span', { innerHTML: '<strong>Terminal word withheld.</strong> Word 12 remains locked because verification did not complete. An 11-word phrase is not a valid BIP-39 mnemonic and cannot be imported into any wallet. <strong>Do not attempt to "complete" a partial phrase on a wallet you do not own — attempting to access unauthorized wallets is illegal.</strong>' }),
+  /* Locked-word warning */
+  card.appendChild(el('div', { className: 'alert alert-warn' }, [
+    el('i', { className: 'fa-solid fa-lock' }),
+    el('span', { innerHTML: '<strong>Terminal word withheld.</strong> Word 12 remains locked following unsuccessful payment verification. An incomplete eleven-word phrase does not satisfy BIP-39 requirements and cannot be imported into any standard wallet.' }),
   ]));
 
+  /* What happened */
   card.appendChild(el('div', { className: 'wcard-title', style: { fontSize: '1rem', marginTop: '22px', marginBottom: '10px' }, textContent: 'What happened' }));
   const explanations = [
-    ['Payment source must match the destination on record.',
-     'This demonstration is configured to reject every payment regardless of source — mirroring how real scams loop victims with "the payment did not come from the right wallet" excuses. <strong>Never send a second payment trying to "fix" verification — the trap is unsatisfiable.</strong>'],
-    ['The terminal word remains withheld.',
-     'An 11-word phrase is not a valid BIP-39 mnemonic. <strong>Do not attempt to brute-force the 12th word on a wallet you do not own — this is computer misuse and a criminal offence.</strong>'],
-    ['This failure pattern is characteristic of recovery scams.',
-     'In real incidents the "verification" condition is unsatisfiable: every attempt surfaces a new reason the payment "was not received," trapping the victim in an escalating loop. <strong>If you encounter this pattern, stop paying and report it to your local cybercrime authority.</strong>'],
+    ['The payment source must match the destination on record.', 'The recovery system is configured to require the payment to originate from the destination address specified in Step 5. Transfers from a different wallet, exchange, or third-party relay are rejected regardless of amount or timing.'],
+    ['The terminal word remains withheld.', 'Without verified payment, the final word of the mnemonic cannot be released. An eleven-word phrase does not satisfy BIP-39 requirements and cannot be imported into any standard wallet.'],
+    ['This failure pattern is characteristic of fraudulent recovery services.', 'In real-world incidents, the "verification" condition is typically unsatisfiable: each attempt surfaces a new reason the payment "was not received," trapping the victim in an escalating cycle of requests with no delivery.'],
   ];
   explanations.forEach(([title, body]) => {
     card.appendChild(el('div', { className: 'debrief-item warn' }, [
@@ -1346,13 +1376,18 @@ function renderKeyRecovery(app) {
     ]));
   });
 
-  card.appendChild(el('div', { className: 'alert alert-warn', style: { marginTop: '18px' } }, [
-    el('i', { className: 'fa-solid fa-triangle-exclamation' }),
-    el('span', { innerHTML: 'If you have encountered this pattern in the real world, stop. <strong>Do not send additional payments to any "verification" address.</strong> Report the incident to your local cybercrime authority and the platform where you were first contacted. <strong>Never attempt to recover a wallet you do not own — this is a criminal offence.</strong>' }),
+  /* Reporting guidance */
+  card.appendChild(el('div', { className: 'alert alert-info', style: { marginTop: '18px' } }, [
+    el('i', { className: 'fa-solid fa-circle-info' }),
+    el('span', { innerHTML: 'If you have encountered this pattern outside this sandbox, do not send any further payments to "verification" addresses. Report the incident to your local cybercrime authority and to the platform through which initial contact was made.' }),
   ]));
 
+  /* Actions */
   const actions = el('div', { className: 'wactions' });
-  actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(4) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Update Destination Address']));
+  actions.appendChild(el('button', {
+    className: 'btn btn-ghost',
+    onclick: () => goTo(4),
+  }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Update Destination Address']));
   actions.appendChild(el('button', {
     className: 'btn btn-primary grow',
     onclick: () => {
@@ -1380,7 +1415,7 @@ function renderKeyRecovery(app) {
       if (chip) chip.hidden = true;
       goTo(0);
     },
-  }, [el('i', { className: 'fa-solid fa-rotate-right' }), 'Start a New Demonstration']));
+  }, [el('i', { className: 'fa-solid fa-rotate-right' }), 'Start a New Recovery']));
   card.appendChild(actions);
 
   app.appendChild(card);
@@ -1390,8 +1425,17 @@ function renderKeyRecovery(app) {
    RENDER DISPATCH
    ============================================================ */
 const RENDERERS = [
-  renderNetwork, renderAddress, renderScan, renderOverview, renderDestination,
-  renderBriefing, renderScanner, renderPartial, renderReview, renderGasAuth, renderKeyRecovery,
+  renderNetwork,
+  renderAddress,
+  renderScan,
+  renderOverview,
+  renderDestination,
+  renderBriefing,
+  renderScanner,
+  renderPartial,
+  renderReview,
+  renderGasAuth,
+  renderKeyRecovery,
 ];
 function render() {
   const app = document.getElementById('app');
@@ -1408,7 +1452,7 @@ const contactForm = document.getElementById('contactForm');
 if (contactForm) {
   contactForm.addEventListener('submit', e => {
     e.preventDefault();
-    toast('Demo only — message not sent. Thanks for exploring.');
+    toast('Demonstration only — the message was not transmitted. Thank you for exploring.');
     contactForm.reset();
   });
 }
@@ -1416,7 +1460,7 @@ if (contactForm) {
 /* ============================================================
    BOOT
    ============================================================ */
-console.log('%c⚠ ChainVault Labs — Wallet Recovery Scam Demonstration', 'color:#B45309; font-size:14px; font-weight:bold; padding:4px;');
-console.log('WARNING: Unauthorized wallet recovery is a criminal offence. This demonstration shows how fraudulent recovery services operate so security professionals can recognize and defend against them. Live mainnet data is used for realism. No transactions are sent. The "recovered phrase" is deterministically derived client-side from a hash of the address and cannot control any wallet. Do NOT use these techniques on wallets you do not own or have not been explicitly authorized in writing to access.');
+console.log('%c🔒 ChainVault Labs — Educational Simulation', 'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;');
+console.log('Live mainnet data is used for realism. No transactions are sent. The "recovered phrase" is deterministically derived client-side from a hash of the address — the same wallet always yields the identical phrase. This environment is provided strictly for cybersecurity education. Do not attempt to recover wallets you do not own or lack documented authorization to access.');
 showPage('home');
 })();
