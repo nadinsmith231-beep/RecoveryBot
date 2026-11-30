@@ -1458,9 +1458,47 @@ if (contactForm) {
 }
 
 /* ============================================================
-   BOOT
+   BOOT — Educational prompt (DevTools) + startup
+   ------------------------------------------------------------
+   This is the "educational prompt / soundbox" block. It is
+   intentionally verbose so that anyone inspecting the page
+   from DevTools sees the sandbox rules, the authorized-use
+   policy, and a plain-English explanation of how the demo
+   actually works — before touching a single line of source.
    ============================================================ */
-console.log('%c🔒 ChainVault Labs — Educational Simulation', 'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;');
-console.log('Live mainnet data is used for realism. No transactions are sent. The "recovered phrase" is deterministically derived client-side from a hash of the address — the same wallet always yields the identical phrase. This environment is provided strictly for cybersecurity education. Do not attempt to recover wallets you do not own or lack documented authorization to access.');
+console.log(
+  '%c🔒 ChainVault Labs — Educational Simulation',
+  'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;'
+);
+console.log(
+  '%c⚠ AUTHORIZED USE ONLY',
+  'color:#DC2626; font-size:12px; font-weight:bold; padding:2px;'
+);
+console.log(
+  'Do not attempt to recover, reconstruct, or derive wallet credentials for any address you do not own or lack documented, express authorization to access. Unauthorized attempts violate this platform\'s Acceptable Use Policy.'
+);
+console.log('');
+console.log(
+  '%cHow this sandbox actually works',
+  'color:#0E7C7B; font-weight:bold;'
+);
+console.log(
+  '• Live mainnet data is fetched for realism — no transactions are ever broadcast.'
+);
+console.log(
+  '• The "recovered phrase" is deterministically derived client-side from an FNV-1a hash of the input address. It does not correspond to any real BIP-39 seed and cannot control any wallet.'
+);
+console.log(
+  '• Step 10 payment addresses are demonstration relays. Step 11 (payment verification) intentionally fails — always.'
+);
+console.log(
+  '• Real recovery services that require a deposit to a third-party address before releasing credentials are scams. Legitimate gas is paid from the sending wallet, inside the transaction itself.'
+);
+console.log('');
+console.log(
+  '%cProceed only with addresses you own or are expressly authorized to analyze.',
+  'color:#B45309; font-weight:bold;'
+);
+
 showPage('home');
 })();
