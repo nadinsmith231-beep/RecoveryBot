@@ -670,11 +670,6 @@ body::after {
 
 /* ============================================================
    MOBILE NAVIGATION
-   - Header backdrop-filter removed on mobile so the fixed
-     drawer is positioned relative to the viewport.
-   - Drawer starts *below* the top-bar (banner + header) so the
-     warning stays visible while the menu is open.
-   - --top-bar-h is kept in sync via JS ResizeObserver.
    ============================================================ */
 @media (max-width: 900px) {
   .header {
@@ -795,7 +790,6 @@ body::after {
   .wcard-title { font-size: 1rem; }
 }
 
-/* Fallback for browsers without dvh support */
 @supports not (height: 100dvh) {
   @media (max-width: 900px) {
     .nav { height: calc(100vh - var(--top-bar-h, 132px)); }
