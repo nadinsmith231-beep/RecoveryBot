@@ -62,10 +62,82 @@ body::after {
 }
 
 /* ============================================================
-   2. HEADER
+   1b. STICKY TOPBAR (legal banner + header wrapper)
+   ============================================================ */
+.site-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+/* ============================================================
+   1c. LEGAL WARNING BANNER
+   ============================================================ */
+.legal-banner {
+  background: linear-gradient(135deg, #7f1d1d 0%, #991b1b 100%);
+  color: #fef2f2;
+  border-bottom: 2px solid #fbbf24;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  padding: 0.7rem var(--pad);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  position: relative;
+}
+.legal-banner-icon {
+  color: #fbbf24;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+  animation: banner-pulse 2.5s ease-in-out infinite;
+}
+@keyframes banner-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.7; transform: scale(1.08); }
+}
+.legal-banner-body {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.legal-banner-body strong {
+  color: #fbbf24;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-right: 0.35rem;
+}
+.legal-banner-close {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+  cursor: pointer;
+  border: 0;
+}
+.legal-banner-close:hover { background: rgba(255, 255, 255, 0.22); }
+.legal-banner[hidden] { display: none; }
+@media (max-width: 640px) {
+  .legal-banner {
+    font-size: 0.75rem;
+    padding: 0.6rem 1rem;
+    gap: 0.5rem;
+  }
+  .legal-banner-icon { font-size: 1rem; }
+  .legal-banner-close { width: 28px; height: 28px; }
+}
+
+/* ============================================================
+   2. HEADER (sticky positioning moved to .site-topbar)
    ============================================================ */
 .header {
-  position: sticky; top: 0; z-index: 100;
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(16px) saturate(180%);
   -webkit-backdrop-filter: blur(16px) saturate(180%);
@@ -619,20 +691,7 @@ body::after {
   .contact-grid { grid-template-columns: 1fr; }
 }
 
-/* ============================================================
-   MOBILE NAVIGATION — fully corrected
-   - Header backdrop-filter removed on mobile (was creating a
-     containing block for the nav's position:fixed → nav appeared
-     clipped to header height)
-   - Overlay now below header in z-index (100 vs 80)
-   - Nav slides in from right as a full-viewport-height drawer
-   - Menu-btn (hamburger ↔ X) sits above the nav and is always
-     clickable to close
-   - Visibility transition delayed on close so the slide-out
-     animation is actually visible
-   ============================================================ */
 @media (max-width: 900px) {
-  /* Replace translucent+blur header with solid white on mobile */
   .header {
     background: #FFFFFF;
     backdrop-filter: none;
@@ -641,7 +700,6 @@ body::after {
   .menu-btn { display: flex; }
   .header-meta { display: none; }
 
-  /* Overlay fades in when nav is open */
   body.nav-open::after {
     opacity: 1;
     visibility: visible;
@@ -649,7 +707,6 @@ body::after {
     transition: opacity 0.25s ease, visibility 0s linear 0s;
   }
 
-  /* Mobile drawer */
   .nav {
     position: fixed;
     top: 0;
@@ -682,8 +739,6 @@ body::after {
     visibility: visible;
     transition: transform 0.35s var(--ease), visibility 0s linear 0s;
   }
-
-  /* "Navigation" label at top of the drawer */
   .nav::before {
     content: 'Navigation';
     display: block;
@@ -697,7 +752,6 @@ body::after {
     padding-bottom: 0.75rem;
     border-bottom: 1px solid var(--line);
   }
-
   .nav-link {
     display: block;
     padding: 0.9rem 1rem;
@@ -709,8 +763,6 @@ body::after {
     touch-action: manipulation;
   }
   .nav-link:active { background: rgba(14, 124, 123, 0.12); }
-
-  /* Lock page scroll while drawer is open */
   body.nav-open { overflow: hidden; }
 }
 
@@ -757,7 +809,6 @@ body::after {
   .wcard-title { font-size: 1rem; }
 }
 
-/* Fallback for browsers without dvh support */
 @supports not (height: 100dvh) {
   @media (max-width: 900px) {
     .nav { height: 100vh; }
