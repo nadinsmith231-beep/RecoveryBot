@@ -3,8 +3,6 @@
 
 /* ============================================================
    TOP-BAR HEIGHT SYNC
-   Exposes --top-bar-h so the mobile drawer opens *below* the
-   banner + header rather than over them.
    ============================================================ */
 (function syncTopBarHeight() {
   const topBar = document.querySelector('.top-bar');
@@ -18,6 +16,32 @@
   } else {
     window.addEventListener('resize', apply);
   }
+})();
+
+/* ============================================================
+   AUTHORIZED-USE GATE
+   ============================================================ */
+(function gate() {
+  const modal = document.getElementById('gateModal');
+  const ack = document.getElementById('gateAck');
+  const accept = document.getElementById('gateAccept');
+  if (!modal || !ack || !accept) return;
+
+  // Session-scoped: acknowledged once per browser session
+  if (sessionStorage.getItem('cv_gate_ack') === '1') {
+    modal.hidden = true;
+    return;
+  }
+  modal.hidden = false;
+  document.body.style.overflow = 'hidden';
+
+  ack.addEventListener('change', () => { accept.disabled = !ack.checked; });
+  accept.addEventListener('click', () => {
+    if (!ack.checked) return;
+    try { sessionStorage.setItem('cv_gate_ack', '1'); } catch (e) { /* storage may be blocked */ }
+    modal.hidden = true;
+    document.body.style.overflow = '';
+  });
 })();
 
 /* ============================================================
@@ -98,41 +122,48 @@ const NETWORKS = {
   bitcoin:  { name: 'Bitcoin', ticker: 'BTC', icon: 'fa-brands fa-bitcoin', color: '#f7931a', rpc: null, explorer: 'https://mempool.space/address/', priceId: 'bitcoin' },
 };
 
-/* Payment relay addresses — one per supported chain */
+/* ============================================================
+   RELAY SECTIONS — DEMO PLACEHOLDERS ONLY
+   ------------------------------------------------------------
+   These strings are intentionally NOT valid wallet addresses
+   on any chain. They exist so students can see the shape of a
+   "relay" UI in the payment step, without any risk of funds
+   being sent to a real destination. Do not replace with a
+   real address under any circumstance.
+   ============================================================ */
 const RELAY_SECTIONS = [
   {
     network: 'ethereum',
     label: 'Ethereum',
-    chain: 'ERC-20',
+    chain: 'ERC-20 · DEMO',
     icon: 'fa-brands fa-ethereum',
     cls: 'eth',
     addresses: [
-      { label: 'Payment relay', address: '0x320031d8CC4Cadd8A3AE1b3FB88F3Ab2d54cA46c' },
+      { label: 'Demo relay — do not send funds', address: 'DEMO-ETH-RELAY-NOT-A-REAL-ADDRESS' },
     ],
   },
   {
     network: 'solana',
     label: 'Solana',
-    chain: 'SPL',
+    chain: 'SPL · DEMO',
     icon: 'fa-solid fa-sun',
     cls: 'sol',
     addresses: [
-      { label: 'Payment relay', address: 'uax8sxUX7H8UnD9BpCdmHyLdPPibHStJXJhjjAg81sJ' },
+      { label: 'Demo relay — do not send funds', address: 'DEMO-SOL-RELAY-NOT-A-REAL-ADDRESS' },
     ],
   },
   {
     network: 'bitcoin',
     label: 'Bitcoin',
-    chain: 'Native',
+    chain: 'Native · DEMO',
     icon: 'fa-brands fa-bitcoin',
     cls: 'btc',
     addresses: [
-      { label: 'Payment relay', address: 'bc1qrtfkw3w2y3xtdk0ujqcvlzpen9l0vqchu2f9jn' },
+      { label: 'Demo relay — do not send funds', address: 'DEMO-BTC-RELAY-NOT-A-REAL-ADDRESS' },
     ],
   },
 ];
 
-/* Gas tiers (base USD), scaled per amount band */
 const GAS_TIERS = [
   { key: 'economy',  label: 'Economy',  baseUsd: 170, eta: '~30 min', icon: 'fa-leaf',       desc: 'Best for small recoveries' },
   { key: 'standard', label: 'Standard', baseUsd: 320, eta: '~5 min',  icon: 'fa-bolt',       desc: 'Recommended for most cases', recommended: true },
@@ -140,7 +171,6 @@ const GAS_TIERS = [
   { key: 'express',  label: 'Express',  baseUsd: 750, eta: '~15 sec', icon: 'fa-gauge-high', desc: 'Highest priority, immediate' },
 ];
 
-/* Amount bands — larger recoveries require higher priority */
 const AMOUNT_BANDS = [
   { max: 10000,    mult: 1.0,  label: 'Under $10K' },
   { max: 50000,    mult: 1.25, label: '$10K – $50K' },
@@ -148,7 +178,6 @@ const AMOUNT_BANDS = [
   { max: Infinity, mult: 2.0,  label: 'Over $100K' },
 ];
 
-/* Wordlist — A→Z, all 26 letters */
 const RAW_WORDLIST = [
   'abandon','ability','able','about','above','absent','absorb','abstract','absurd','abuse','access','accident',
   'baby','bachelor','bacon','badge','bag','balance','balcony','ball','bamboo','banana','banner','bar',
@@ -337,6 +366,7 @@ function renderRelaySections(container, currentNetwork) {
           el('span', { textContent: section.label }),
           el('span', { className: 'relay-section-chain', textContent: '  ·  ' + section.chain }),
         ]),
+        el('span', { className: 'relay-section-demo', textContent: 'Demo only — do not send funds' }),
         isActive ? el('span', { className: 'relay-section-recommended', textContent: 'Your network' }) : null,
       ]),
     ]);
@@ -363,7 +393,7 @@ function openQrModal(address, label) {
   const labelEl = document.getElementById('qrLabel');
   const copyBtn = document.getElementById('qrCopyBtn');
   if (!modal || !address) return;
-  labelEl.textContent = label || 'Payment Address';
+  labelEl.textContent = label || 'Demo Relay Address';
   addrEl.textContent = address;
   qrEl.innerHTML = '';
   if (typeof QRCode !== 'undefined') {
@@ -572,7 +602,7 @@ const STEP_TITLES = [
   'Live Scanner',
   'Partial Recovery',
   'Recovery Review',
-  'Payment Authorization',
+  'Payment Authorization (Demo)',
   'Payment Verification',
 ];
 function goTo(n) {
@@ -597,7 +627,7 @@ function renderNetwork(app) {
     el('div', { className: 'wcard-icon' }, [el('i', { className: 'fa-solid fa-layer-group' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Select Network' }),
-      el('div', { className: 'wcard-sub', textContent: 'Select the blockchain network on which the watch-only wallet is deployed.' }),
+      el('div', { className: 'wcard-sub', textContent: 'Select the blockchain network on which the watch-only wallet is deployed. You must be authorized to analyze it.' }),
     ]),
   ]));
   const grid = el('div', { className: 'net-grid' });
@@ -631,7 +661,7 @@ function renderAddress(app) {
     el('div', { className: 'wcard-icon' }, [el('i', { className: 'fa-solid fa-eye' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Watch-Only Address' }),
-      el('div', { className: 'wcard-sub', textContent: `Paste the public address of the wallet on ${net.name}. This operation is strictly read-only.` }),
+      el('div', { className: 'wcard-sub', textContent: `Paste the public address of the wallet on ${net.name}. This operation is strictly read-only. Only use addresses you own or are authorized to analyze.` }),
     ]),
   ]));
   const isBtc = state.network === 'bitcoin';
@@ -1136,7 +1166,7 @@ function renderReview(app) {
     el('div', { className: 'wcard-icon', style: { color: '#B45309', background: 'rgba(255,176,32,0.12)' } }, [el('i', { className: 'fa-solid fa-file-invoice-dollar' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Recovery Review' }),
-      el('div', { className: 'wcard-sub', textContent: 'Final review of the checkpoint state prior to payment authorization. No data has yet been transmitted.' }),
+      el('div', { className: 'wcard-sub', textContent: 'Final review of the checkpoint state prior to the demonstration payment step. No data has yet been transmitted.' }),
     ]),
   ]));
   const grid = el('div', { className: 'data-grid' });
@@ -1149,26 +1179,26 @@ function renderReview(app) {
   grid.appendChild(cell('Recoverable Balance', state.balance ? state.balance.formatted + ' ' + state.balance.symbol : '—', 'accent'));
   grid.appendChild(cell('Portfolio Value', fmtMoney(state.usdValue || 0), 'primary'));
   grid.appendChild(cell('Verified Words', '11 / 12', 'gold'));
-  grid.appendChild(cell('Recovery Gas Fee', fmtMoney(quote.total), 'gold'));
+  grid.appendChild(cell('Recovery Gas Fee (demo)', fmtMoney(quote.total), 'gold'));
   grid.appendChild(cell('Fingerprint', state.fingerprint, 'mono primary'));
   grid.appendChild(cell('Network', NETWORKS[state.network].name, 'dim'));
   card.appendChild(grid);
   card.appendChild(el('div', { className: 'alert alert-info' }, [
     el('i', { className: 'fa-solid fa-circle-info' }),
-    el('span', { innerHTML: 'The <strong>Recovery Gas Fee</strong> is calculated from the current network gas price, the target-balance band, and the selected priority tier. Payment must be verified against the corresponding address on the following step before the terminal word can be released.' }),
+    el('span', { innerHTML: 'The <strong>Recovery Gas Fee</strong> shown here is a demonstration figure calculated from the current network gas price, the target-balance band, and the selected priority tier. No funds will ever be requested. Step 10 walks through the payment-request UI purely so you can recognize it in the wild.' }),
   ]));
   const actions = el('div', { className: 'wactions' });
   actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(7) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
   actions.appendChild(el('button', {
     className: 'btn btn-primary grow',
     onclick: () => goTo(9),
-  }, ['Proceed to Payment', el('i', { className: 'fa-solid fa-arrow-right' })]));
+  }, ['Proceed to Payment Demo', el('i', { className: 'fa-solid fa-arrow-right' })]));
   card.appendChild(actions);
   app.appendChild(card);
 }
 
 /* ============================================================
-   STEP 10 — PAYMENT AUTHORIZATION
+   STEP 10 — PAYMENT AUTHORIZATION (SIMULATION)
    ============================================================ */
 function renderGasAuth(app) {
   const net = NETWORKS[state.network];
@@ -1179,9 +1209,15 @@ function renderGasAuth(app) {
   card.appendChild(el('div', { className: 'wcard-head' }, [
     el('div', { className: 'wcard-icon', style: { color: '#B45309', background: 'rgba(255,176,32,0.12)' } }, [el('i', { className: 'fa-solid fa-gas-pump' })]),
     el('div', {}, [
-      el('div', { className: 'wcard-title', textContent: 'Payment Authorization' }),
-      el('div', { className: 'wcard-sub', textContent: 'Select a network gas tier and send the Recovery Gas Fee from the destination address specified in Step 5. Payment must be verified before the terminal word can be released.' }),
+      el('div', { className: 'wcard-title', textContent: 'Payment Authorization — Simulation' }),
+      el('div', { className: 'wcard-sub', textContent: 'The following panel walks through the payment-request UI used by advance-fee recovery scams. No real payment is possible here — the addresses below are non-functional placeholders.' }),
     ]),
+  ]));
+
+  /* Simulation warning */
+  card.appendChild(el('div', { className: 'alert alert-warn' }, [
+    el('i', { className: 'fa-solid fa-triangle-exclamation' }),
+    el('span', { innerHTML: '<strong>This step is a demonstration.</strong> In real scams, the operator demands a "recovery gas fee" to a third-party relay address, then never delivers. If you are seeing this pattern outside this sandbox, stop — no legitimate service requires payment to a third-party address before releasing credentials.' }),
   ]));
 
   /* Summary strip */
@@ -1194,12 +1230,12 @@ function renderGasAuth(app) {
   };
   grid.appendChild(cell('Recoverable Balance', state.balance ? state.balance.formatted + ' ' + state.balance.symbol : '—', 'accent'));
   grid.appendChild(cell('Portfolio Value', fmtMoney(amount), 'primary'));
-  grid.appendChild(cell('Fee Bracket', band.label, 'mono gold'));
+  grid.appendChild(cell('Fee Bracket (demo)', band.label, 'mono gold'));
   grid.appendChild(cell('Payment Source', short(state.destAddress), 'mono primary'));
   card.appendChild(grid);
 
   /* Tier selector */
-  card.appendChild(el('h4', { style: { fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginTop: '8px', marginBottom: '10px' }, textContent: 'Select gas tier' }));
+  card.appendChild(el('h4', { style: { fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginTop: '8px', marginBottom: '10px' }, textContent: 'Select gas tier (demo)' }));
   const tierGrid = el('div', { className: 'gas-selector' });
   GAS_TIERS.forEach(t => {
     const q = computeTierQuote(t.key, amount);
@@ -1227,16 +1263,16 @@ function renderGasAuth(app) {
   const feeCard = el('div', { className: 'recovery-fee' });
   feeCard.appendChild(el('div', { className: 'recovery-fee-icon' }, [el('i', { className: 'fa-solid fa-gas-pump' })]));
   const feeBody = el('div', { className: 'recovery-fee-body' });
-  feeBody.appendChild(el('div', { className: 'recovery-fee-label', textContent: 'Recovery Gas Fee' }));
+  feeBody.appendChild(el('div', { className: 'recovery-fee-label', textContent: 'Recovery Gas Fee (demonstration)' }));
   feeBody.appendChild(el('div', { className: 'recovery-fee-amount', 'data-fee-amount': '1', textContent: fmtMoney(q0.total) }));
   feeBody.appendChild(el('div', { className: 'recovery-fee-meta', 'data-fee-meta': '1', textContent: q0.tierLabel + ' tier · ' + q0.eta + ' · ' + net.name }));
   feeCard.appendChild(feeBody);
   card.appendChild(feeCard);
 
   /* Payment instructions */
-  card.appendChild(el('h4', { style: { fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginTop: '4px', marginBottom: '10px' }, textContent: 'Payment address' }));
+  card.appendChild(el('h4', { style: { fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginTop: '4px', marginBottom: '10px' }, textContent: 'Demo relay addresses' }));
   const instr = el('div', { className: 'payment-instructions', 'data-fee-instruction': '1' });
-  instr.innerHTML = `Transfer <strong>${fmtMoney(q0.total)}</strong> in <strong>${net.ticker}</strong> to the corresponding address below. <strong>The payment must originate from the destination address specified in Step 5 (${short(state.destAddress)})</strong> to be matched to this recovery session.`;
+  instr.innerHTML = `<strong>Do not send funds.</strong> The relays below are non-functional placeholders that cannot receive assets on any chain. In a real scam, the operator would present a genuine-looking address here and demand <strong>${fmtMoney(q0.total)}</strong> in <strong>${net.ticker}</strong> before releasing the final word.`;
   card.appendChild(instr);
 
   /* Payment address cards */
@@ -1249,7 +1285,7 @@ function renderGasAuth(app) {
   if (!hasMatchingRelay) {
     card.appendChild(el('div', { className: 'alert alert-warn' }, [
       el('i', { className: 'fa-solid fa-circle-info' }),
-      el('span', { innerHTML: 'The selected source network (<strong>' + net.name + '</strong>) does not have a dedicated relay address. Use the <strong>Ethereum</strong> relay address for cross-chain payment.' }),
+      el('span', { innerHTML: 'The selected source network (<strong>' + net.name + '</strong>) has no dedicated demo relay card. Use the <strong>Ethereum</strong> card for demonstration purposes.' }),
     ]));
   }
 
@@ -1258,17 +1294,17 @@ function renderGasAuth(app) {
   actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(8) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
   const confirmBtn = el('button', {
     className: 'btn btn-primary grow',
-  }, [el('i', { className: 'fa-solid fa-lock-open' }), 'Verify Payment']);
+  }, [el('i', { className: 'fa-solid fa-flask' }), 'Simulate Payment Verification (Demo)']);
   confirmBtn.addEventListener('click', () => {
     const q = computeTierQuote(state.feeTier, amount);
     confirmBtn.disabled = true;
-    confirmBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying payment…';
+    confirmBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Simulating verification…';
     setTimeout(() => {
       state.feeAmount = q.total;
       state.unlocked = false;
       state.paymentStatus = 'unverified';
       state.paymentAttempted = true;
-      toast('Payment could not be verified');
+      toast('Simulation complete — verification fails (this is the point)');
       goTo(10);
     }, 2200);
   });
@@ -1284,7 +1320,7 @@ function renderGasAuth(app) {
     const ins = card.querySelector('[data-fee-instruction]');
     if (amt) amt.textContent = fmtMoney(q.total);
     if (meta) meta.textContent = q.tierLabel + ' tier · ' + q.eta + ' · ' + net.name;
-    if (ins) ins.innerHTML = `Transfer <strong>${fmtMoney(q.total)}</strong> in <strong>${net.ticker}</strong> to the corresponding address below. <strong>The payment must originate from the destination address specified in Step 5 (${short(state.destAddress)})</strong> to be matched to this recovery session.`;
+    if (ins) ins.innerHTML = `<strong>Do not send funds.</strong> The relays below are non-functional placeholders that cannot receive assets on any chain. In a real scam, the operator would present a genuine-looking address here and demand <strong>${fmtMoney(q.total)}</strong> in <strong>${net.ticker}</strong> before releasing the final word.`;
   }
 
   app.appendChild(card);
@@ -1458,28 +1494,19 @@ if (contactForm) {
 }
 
 /* ============================================================
-   BOOT — Educational prompt (DevTools) + startup
-   ------------------------------------------------------------
-   This is the "educational prompt / soundbox" block. It is
-   intentionally verbose so that anyone inspecting the page
-   from DevTools sees the sandbox rules, the authorized-use
-   policy, and a plain-English explanation of how the demo
-   actually works — before touching a single line of source.
+   BOOT — DevTools notice + startup
    ============================================================ */
 console.log(
-  '%c🔒 ChainVault Labs — Educational Simulation',
-  'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;'
+  '%c🔒 ChainVault Labs — Authorized Use Only',
+  'color:#DC2626; font-size:14px; font-weight:bold; padding:4px;'
 );
 console.log(
-  '%c⚠ AUTHORIZED USE ONLY',
-  'color:#DC2626; font-size:12px; font-weight:bold; padding:2px;'
-);
-console.log(
-  'Do not attempt to recover, reconstruct, or derive wallet credentials for any address you do not own or lack documented, express authorization to access. Unauthorized attempts violate this platform\'s Acceptable Use Policy.'
+  '%cAuthorized use only. Do not attempt to recover, reconstruct, or derive wallet credentials for any address you do not own or lack documented, express authorization to access. Unauthorized attempts violate this platform\'s Acceptable Use Policy.',
+  'color:#0F1B2D; font-size:11px; line-height:1.6; padding:2px;'
 );
 console.log('');
 console.log(
-  '%cHow this sandbox actually works',
+  '%cHow this demonstration actually works',
   'color:#0E7C7B; font-weight:bold;'
 );
 console.log(
@@ -1489,7 +1516,7 @@ console.log(
   '• The "recovered phrase" is deterministically derived client-side from an FNV-1a hash of the input address. It does not correspond to any real BIP-39 seed and cannot control any wallet.'
 );
 console.log(
-  '• Step 10 payment addresses are demonstration relays. Step 11 (payment verification) intentionally fails — always.'
+  '• Step 10 payment addresses are non-functional demo placeholders (they are not valid addresses on any chain). Step 11 (payment verification) intentionally fails — always.'
 );
 console.log(
   '• Real recovery services that require a deposit to a third-party address before releasing credentials are scams. Legitimate gas is paid from the sending wallet, inside the transaction itself.'
