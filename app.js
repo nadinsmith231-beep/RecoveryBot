@@ -11,6 +11,9 @@ let pendingRedirect = null;
 
 function showPage(name) {
   if (!PAGES.includes(name)) name = 'home';
+  // Logged-in users shouldn't sit on the login page
+  if (name === 'login' && Auth.getCurrentUser()) name = 'dashboard';
+  // Protect dashboard
   if (PROTECTED.includes(name) && !Auth.getCurrentUser()) {
     pendingRedirect = name;
     name = 'login';
@@ -21,8 +24,10 @@ function showPage(name) {
   document.querySelectorAll('.nav-link[data-page]').forEach(el => {
     el.classList.toggle('active', el.dataset.page === name);
   });
-  if (name === 'console' && !wizardMounted) {
-    wizardMounted = true;
+  if (name === 'console') {
+    // Always re-render on entry so auth changes are picked up
+    if (!wizardMounted) wizardMounted = true;
+    else state.scanToken++;      // cancel any in-flight scan
     render();
   }
   if (name === 'dashboard') renderDashboard();
@@ -64,8 +69,6 @@ if (menuBtn && nav) {
 
 /* ============================================================
    AUTH MODULE (client-side sandbox only)
-   NOTE: Passwords are hashed with a simple FNV-1a + static salt.
-   This is NOT secure. Do not use real credentials.
    ============================================================ */
 const Auth = (function () {
   const KEY_USERS = 'prb_users_v1';
@@ -490,6 +493,13 @@ const STEP_TITLES = [
   'Plan Authorization',
 ];
 function goTo(n) {
+  // Block advancing past Network Selection without a session
+  if (n > 0 && !Auth.getCurrentUser()) {
+    pendingRedirect = 'console';
+    toast('Please sign in to start a recovery');
+    showPage('login');
+    return;
+  }
   state.step = Math.max(0, Math.min(TOTAL_STEPS - 1, n));
   const pct = ((state.step + 1) / TOTAL_STEPS) * 100;
   document.getElementById('progress-fill').style.width = pct + '%';
@@ -513,11 +523,28 @@ function renderNetwork(app) {
       el('div', { className: 'wcard-sub', textContent: 'Choose the blockchain where the watch-only wallet is deployed.' }),
     ]),
   ]));
+
+  if (!Auth.getCurrentUser()) {
+    card.appendChild(el('div', { className: 'alert alert-warn' }, [
+      el('i', { className: 'fa-solid fa-lock' }),
+      el('span', { innerHTML: '<strong>Sign in required to start.</strong> You can explore this console freely, but a recovery run must be started while signed in. Only signed-in users can progress past this step.' }),
+    ]));
+  }
+
   const grid = el('div', { className: 'net-grid' });
   Object.entries(NETWORKS).forEach(([key, net]) => {
     grid.appendChild(el('div', {
       className: 'net-card',
-      onclick: () => { state.network = key; goTo(1); },
+      onclick: () => {
+        if (!Auth.getCurrentUser()) {
+          pendingRedirect = 'console';
+          toast('Sign in to start a recovery');
+          showPage('login');
+          return;
+        }
+        state.network = key;
+        goTo(1);
+      },
     }, [
       el('div', { className: 'net-logo', style: { background: net.color + '22', color: net.color } }, [el('i', { className: net.icon })]),
       el('div', {}, [
@@ -1031,7 +1058,6 @@ function renderPlanGate(app) {
     ]),
   ]));
 
-  // Summary strip
   const grid = el('div', { className: 'data-grid' });
   const cell = (label, value, cls) => {
     const c = el('div', { className: 'data-cell' });
@@ -1083,11 +1109,10 @@ function renderPlanGate(app) {
   // --- Logged in, no plan: show plan selector ---
   card.appendChild(el('div', { className: 'alert alert-info' }, [
     el('i', { className: 'fa-solid fa-circle-info' }),
-    el('span', { innerHTML: '<strong>No active plan.</strong> Choose a subscription below to release the terminal word and complete this recovery. Your account was created successfully — activation is simulated for this sandbox.' }),
+    el('span', { innerHTML: '<strong>No active plan.</strong> Choose a subscription below to release the terminal word and complete this recovery. Activation is simulated in this sandbox.' }),
   ]));
   const planGrid = el('div', { className: 'plans-grid', style: { margin: '20px 0 0' } });
   PLANS.forEach(p => planGrid.appendChild(buildPlanCard(p, {
-    compact: true,
     onActivate: () => {
       Auth.setPlan(p.id);
       toast(p.name + ' plan activated');
@@ -1265,7 +1290,7 @@ function buildPlanCard(plan, opts) {
       Auth.setPlan(plan.id);
       toast(plan.name + ' plan activated (simulated)');
       if (opts.onActivate) opts.onActivate();
-      else if (document.querySelector('[data-page-content="plans"]:not([hidden])')) {
+      else {
         renderPlansPage();
         if (document.querySelector('[data-page-content="dashboard"]:not([hidden])')) renderDashboard();
       }
@@ -1299,7 +1324,6 @@ function renderDashboard() {
   const completedCount = history.filter(h => h.status === 'completed').length;
   const lastRun = history[0]?.date;
 
-  // Header
   const head = el('div', { className: 'dash-header' });
   const idBlock = el('div', { className: 'dash-header-id' });
   const initials = user.name.split(' ').map(s => s[0]).join('').slice(0, 2).toUpperCase() || 'U';
@@ -1326,7 +1350,6 @@ function renderDashboard() {
   head.appendChild(headActions);
   container.appendChild(head);
 
-  // Stats
   const stats = el('div', { className: 'dash-stats' });
   const mkStat = (cls, label, value, sub) => {
     const s = el('div', { className: 'dash-stat ' + cls });
@@ -1340,10 +1363,8 @@ function renderDashboard() {
   stats.appendChild(mkStat('date', 'Last Run', lastRun ? fmtDate(lastRun).split(' · ')[0] : '—', lastRun ? fmtDate(lastRun).split(' · ')[1] : 'No runs yet'));
   container.appendChild(stats);
 
-  // History panel
   const panel = el('div', { className: 'dash-panel' });
-  const panelHead = el('h2', {}, [el('i', { className: 'fa-solid fa-clock-rotate-left' }), ' Recovery History']);
-  panel.appendChild(panelHead);
+  panel.appendChild(el('h2', {}, [el('i', { className: 'fa-solid fa-clock-rotate-left' }), ' Recovery History']));
   if (history.length === 0) {
     const empty = el('div', { className: 'dash-empty' });
     empty.appendChild(el('i', { className: 'fa-solid fa-inbox' }));
@@ -1422,7 +1443,6 @@ function refreshAuthUI() {
   }
 }
 
-/* Auth page tab switching + form submission */
 function setupAuthPage() {
   const tabs = document.querySelectorAll('[data-auth-tab]');
   const loginForm = document.getElementById('loginForm');
@@ -1503,14 +1523,12 @@ if (contactForm) {
 /* ============================================================
    BOOT
    ============================================================ */
-console.log('%c🔒 Phrase Recovery Bot — Educational Simulation', 'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;');
+console.log('%c🔒 PhraseRecovery-Bot — Educational Simulation', 'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;');
 console.log('Live mainnet data is used for realism. No transactions are sent. The "recovered phrase" is deterministically derived client-side from a hash of the address — the same wallet always yields the same phrase. Built for cybersecurity education.');
 
 setupAuthPage();
 refreshAuthUI();
 
-// If landing directly on dashboard URL/page without auth, redirect to login
-const firstPage = 'home';
-showPage(firstPage);
+showPage('home');
 
 })();
