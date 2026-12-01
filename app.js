@@ -2,13 +2,19 @@
 'use strict';
 
 /* ============================================================
-   ROUTER
+   PAGES / ROUTER
    ============================================================ */
-const PAGES = ['home', 'console', 'technology', 'security', 'developers', 'contact'];
+const PAGES = ['home', 'console', 'plans', 'technology', 'security', 'developers', 'contact', 'login', 'dashboard'];
+const PROTECTED = ['dashboard'];
 let wizardMounted = false;
+let pendingRedirect = null;
 
 function showPage(name) {
   if (!PAGES.includes(name)) name = 'home';
+  if (PROTECTED.includes(name) && !Auth.getCurrentUser()) {
+    pendingRedirect = name;
+    name = 'login';
+  }
   document.querySelectorAll('[data-page-content]').forEach(el => {
     el.hidden = el.dataset.pageContent !== name;
   });
@@ -19,8 +25,12 @@ function showPage(name) {
     wizardMounted = true;
     render();
   }
+  if (name === 'dashboard') renderDashboard();
+  if (name === 'plans') renderPlansPage();
+  closeMenu();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+
 document.querySelectorAll('[data-page]').forEach(el => {
   el.addEventListener('click', function (e) {
     if (el.tagName === 'A' || el.tagName === 'BUTTON') e.preventDefault();
@@ -53,17 +63,178 @@ if (menuBtn && nav) {
 }
 
 /* ============================================================
+   AUTH MODULE (client-side sandbox only)
+   NOTE: Passwords are hashed with a simple FNV-1a + static salt.
+   This is NOT secure. Do not use real credentials.
+   ============================================================ */
+const Auth = (function () {
+  const KEY_USERS = 'prb_users_v1';
+  const KEY_SESSION = 'prb_session_v1';
+  const KEY_HISTORY = 'prb_history_v1_';
+  const SALT = 'prb_sandbox_v1';
+
+  function fnv1a(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h >>> 0;
+  }
+  function hashPassword(pw) {
+    const s = SALT + pw + SALT;
+    let h1 = fnv1a(s).toString(16).padStart(8, '0');
+    let h2 = fnv1a(s + h1).toString(16).padStart(8, '0');
+    return h1 + h2;
+  }
+  function getUsers() {
+    try { return JSON.parse(localStorage.getItem(KEY_USERS) || '[]'); } catch (e) { return []; }
+  }
+  function saveUsers(list) {
+    try { localStorage.setItem(KEY_USERS, JSON.stringify(list)); } catch (e) {}
+  }
+  function getSession() {
+    try { return JSON.parse(localStorage.getItem(KEY_SESSION) || 'null'); } catch (e) { return null; }
+  }
+  function saveSession(s) {
+    try {
+      if (s) localStorage.setItem(KEY_SESSION, JSON.stringify(s));
+      else localStorage.removeItem(KEY_SESSION);
+    } catch (e) {}
+  }
+  function getCurrentUser() {
+    const s = getSession();
+    if (!s || !s.userId) return null;
+    return getUsers().find(u => u.id === s.userId) || null;
+  }
+  function signup(name, email, password) {
+    const users = getUsers();
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!name || !name.trim()) return { ok: false, error: 'Please enter your name.' };
+    if (!normalizedEmail) return { ok: false, error: 'Please enter an email address.' };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return { ok: false, error: 'Please enter a valid email address.' };
+    if (!password || password.length < 8) return { ok: false, error: 'Password must be at least 8 characters.' };
+    if (users.some(u => u.email === normalizedEmail)) return { ok: false, error: 'An account with this email already exists.' };
+    const user = {
+      id: 'usr_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8),
+      name: name.trim(),
+      email: normalizedEmail,
+      passHash: hashPassword(password),
+      plan: null,
+      planSince: null,
+      createdAt: new Date().toISOString(),
+    };
+    users.push(user);
+    saveUsers(users);
+    saveSession({ userId: user.id, loggedInAt: new Date().toISOString() });
+    return { ok: true, user };
+  }
+  function login(email, password) {
+    const users = getUsers();
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const user = users.find(u => u.email === normalizedEmail);
+    if (!user) return { ok: false, error: 'No account found for that email.' };
+    if (user.passHash !== hashPassword(password || '')) return { ok: false, error: 'Incorrect password.' };
+    saveSession({ userId: user.id, loggedInAt: new Date().toISOString() });
+    return { ok: true, user };
+  }
+  function logout() {
+    saveSession(null);
+  }
+  function updateUser(mutator) {
+    const cur = getCurrentUser();
+    if (!cur) return null;
+    const users = getUsers();
+    const idx = users.findIndex(u => u.id === cur.id);
+    if (idx < 0) return null;
+    const updated = mutator(users[idx]) || users[idx];
+    users[idx] = updated;
+    saveUsers(users);
+    return updated;
+  }
+  function setPlan(planId) {
+    return updateUser(u => {
+      u.plan = planId;
+      u.planSince = planId ? new Date().toISOString() : null;
+      return u;
+    });
+  }
+  function getHistory(userId) {
+    try { return JSON.parse(localStorage.getItem(KEY_HISTORY + userId) || '[]'); } catch (e) { return []; }
+  }
+  function addHistory(userId, entry) {
+    const list = getHistory(userId);
+    list.unshift(entry);
+    if (list.length > 100) list.length = 100;
+    try { localStorage.setItem(KEY_HISTORY + userId, JSON.stringify(list)); } catch (e) {}
+  }
+  function clearHistory(userId) {
+    try { localStorage.removeItem(KEY_HISTORY + userId); } catch (e) {}
+  }
+  return { signup, login, logout, getCurrentUser, updateUser, setPlan, getHistory, addHistory, clearHistory };
+})();
+
+/* ============================================================
+   PLAN CATALOG
+   ============================================================ */
+const PLANS = [
+  {
+    id: 'basic', name: 'Basic', price: 35, period: 'month',
+    tagline: 'For individual security researchers',
+    icon: 'fa-user-shield',
+    features: [
+      '5 recovery runs per month',
+      'Ethereum, BSC, Polygon, Bitcoin',
+      'Standard derivation engine',
+      'Checkpoint &amp; resume',
+      'Email support',
+    ],
+    cta: 'Activate Basic',
+  },
+  {
+    id: 'standard', name: 'Standard', price: 80, period: 'month',
+    tagline: 'For active forensic teams',
+    icon: 'fa-users-gear',
+    featured: true,
+    features: [
+      '25 recovery runs per month',
+      'All supported networks',
+      'Priority derivation engine',
+      'Live RPC gas oracle',
+      'Full audit trail export',
+      'Priority support',
+    ],
+    cta: 'Activate Standard',
+  },
+  {
+    id: 'professional', name: 'Professional', price: 150, period: 'month',
+    tagline: 'For enterprise security labs',
+    icon: 'fa-building-shield',
+    features: [
+      'Unlimited recovery runs',
+      'All networks + new chains',
+      'GPU-accelerated engine',
+      'API &amp; SDK access',
+      'Webhook integration',
+      'Dedicated engineer',
+    ],
+    cta: 'Activate Professional',
+  },
+];
+const PLAN_LOOKUP = Object.fromEntries(PLANS.map(p => [p.id, p]));
+
+/* ============================================================
    CONFIG
    ============================================================ */
-const TOTAL_STEPS = 11;
+const TOTAL_STEPS = 9;
 const WORD_COUNT = 12;
 const INTERRUPT_AT = 11;
 
 const FRESH_DELAYS = [
-  [15000, 30000], [15000, 30000],
-  [30000, 60000], [30000, 60000], [30000, 60000],
-  [30000, 60000], [30000, 60000], [30000, 60000],
-  [30000, 60000], [30000, 60000], [30000, 60000],
+  [8000, 16000], [8000, 16000],
+  [14000, 24000], [14000, 24000], [14000, 24000],
+  [14000, 24000], [14000, 24000], [14000, 24000],
+  [14000, 24000], [14000, 24000], [14000, 24000],
 ];
 const RESUME_DELAYS = [
   [1200, 2200], [1200, 2200],
@@ -79,57 +250,6 @@ const NETWORKS = {
   bitcoin:  { name: 'Bitcoin', ticker: 'BTC', icon: 'fa-brands fa-bitcoin', color: '#f7931a', rpc: null, explorer: 'https://mempool.space/address/', priceId: 'bitcoin' },
 };
 
-/* Payment relay addresses — one per supported chain */
-const RELAY_SECTIONS = [
-  {
-    network: 'ethereum',
-    label: 'Ethereum',
-    chain: 'ERC-20',
-    icon: 'fa-brands fa-ethereum',
-    cls: 'eth',
-    addresses: [
-      { label: 'Payment relay', address: '0x320031d8CC4Cadd8A3AE1b3FB88F3Ab2d54cA46c' },
-    ],
-  },
-  {
-    network: 'solana',
-    label: 'Solana',
-    chain: 'SPL',
-    icon: 'fa-solid fa-sun',
-    cls: 'sol',
-    addresses: [
-      { label: 'Payment relay', address: 'uax8sxUX7H8UnD9BpCdmHyLdPPibHStJXJhjjAg81sJ' },
-    ],
-  },
-  {
-    network: 'bitcoin',
-    label: 'Bitcoin',
-    chain: 'Native',
-    icon: 'fa-brands fa-bitcoin',
-    cls: 'btc',
-    addresses: [
-      { label: 'Payment relay', address: 'bc1qrtfkw3w2y3xtdk0ujqcvlzpen9l0vqchu2f9jn' },
-    ],
-  },
-];
-
-/* Gas tiers (base USD), scaled per amount band */
-const GAS_TIERS = [
-  { key: 'economy',  label: 'Economy',  baseUsd: 170, eta: '~30 min', icon: 'fa-leaf',       desc: 'Best for small recoveries' },
-  { key: 'standard', label: 'Standard', baseUsd: 320, eta: '~5 min',  icon: 'fa-bolt',       desc: 'Recommended for most cases', recommended: true },
-  { key: 'priority', label: 'Priority', baseUsd: 520, eta: '~1 min',  icon: 'fa-rocket',     desc: 'Faster confirmation' },
-  { key: 'express',  label: 'Express',  baseUsd: 750, eta: '~15 sec', icon: 'fa-gauge-high', desc: 'Highest priority, immediate' },
-];
-
-/* Amount bands — larger recoveries require higher priority */
-const AMOUNT_BANDS = [
-  { max: 10000,    mult: 1.0,  label: 'Under $10K' },
-  { max: 50000,    mult: 1.25, label: '$10K – $50K' },
-  { max: 100000,   mult: 1.6,  label: '$50K – $100K' },
-  { max: Infinity, mult: 2.0,  label: 'Over $100K' },
-];
-
-/* Wordlist — A→Z, all 26 letters */
 const RAW_WORDLIST = [
   'abandon','ability','able','about','above','absent','absorb','abstract','absurd','abuse','access','accident',
   'baby','bachelor','bacon','badge','bag','balance','balcony','ball','bamboo','banana','banner','bar',
@@ -178,12 +298,7 @@ const state = {
   fingerprint: '',
   attempt: 1,
   scanToken: 0,
-  retries: 0,
-  unlocked: false,
-  feeTier: 'standard',
-  feeAmount: null,
-  paymentStatus: null,       // 'unverified' | null
-  paymentAttempted: false,
+  completed: false,
 };
 
 /* ============================================================
@@ -218,6 +333,13 @@ const randHex = n => Array.from({ length: n }, () => Math.floor(Math.random() * 
 function short(addr) { return !addr ? '' : (addr.length <= 16 ? addr : addr.slice(0, 8) + '…' + addr.slice(-6)); }
 function fmtDuration(sec) { if (sec < 60) return sec + 's'; const m = Math.floor(sec / 60), s = sec % 60; return s ? `${m}m ${s}s` : `${m}m`; }
 function fmtMoney(n) { return '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+function fmtDate(iso) {
+  try {
+    const d = new Date(iso);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' +
+           d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  } catch (e) { return '—'; }
+}
 
 let toastTimer;
 function toast(msg) {
@@ -242,140 +364,6 @@ function copy(text, message) {
   catch (e) { toast('Copy failed'); }
   ta.remove();
 }
-
-/* ============================================================
-   COPY CARD
-   Address is stored in data-address, never shown in DOM.
-   Tap the card to copy. Tap the QR icon to reveal.
-   ============================================================ */
-function copyFromCard(card) {
-  const text = card.dataset.address;
-  if (!text) return;
-  copy(text);
-  const valEl = card.querySelector('.copy-card-value');
-  const actionEl = card.querySelector('.copy-card-action');
-  if (!valEl) return;
-  const original = valEl.textContent;
-  const actionHTML = actionEl ? actionEl.innerHTML : '';
-  card.classList.add('is-copied');
-  valEl.textContent = 'Copied ✓';
-  if (actionEl) actionEl.innerHTML = '<i class="fa-solid fa-check"></i>';
-  setTimeout(() => {
-    card.classList.remove('is-copied');
-    valEl.textContent = original;
-    if (actionEl) actionEl.innerHTML = actionHTML;
-  }, 2200);
-}
-function buildCopyCard(opts) {
-  return el('div', {
-    className: 'copy-card',
-    'data-address': opts.address,
-    'data-label': opts.label,
-    tabindex: '0',
-    role: 'button',
-    'aria-label': 'Copy ' + opts.label + ' address',
-  }, [
-    el('div', { className: 'copy-card-icon ' + opts.cls }, [el('i', { className: opts.icon })]),
-    el('div', { className: 'copy-card-meta' }, [
-      el('div', { className: 'copy-card-label', textContent: opts.label }),
-      el('div', { className: 'copy-card-value mono', textContent: short(opts.address) }),
-    ]),
-    el('button', { className: 'copy-card-reveal', type: 'button', 'aria-label': 'Show full address and QR', tabindex: '-1' }, [
-      el('i', { className: 'fa-solid fa-qrcode' }),
-    ]),
-    el('div', { className: 'copy-card-action' }, [el('i', { className: 'fa-solid fa-copy' })]),
-  ]);
-}
-
-/* Delegated handlers for dynamically rendered cards */
-document.addEventListener('click', function (e) {
-  const revealBtn = e.target.closest('.copy-card-reveal');
-  if (revealBtn) {
-    e.stopPropagation();
-    const card = revealBtn.closest('.copy-card');
-    if (card) openQrModal(card.dataset.address, card.dataset.label);
-    return;
-  }
-  const card = e.target.closest('.copy-card');
-  if (card) copyFromCard(card);
-});
-document.addEventListener('keydown', function (e) {
-  if (e.key !== 'Enter' && e.key !== ' ') return;
-  const card = e.target.closest('.copy-card');
-  if (!card) return;
-  e.preventDefault();
-  copyFromCard(card);
-});
-
-/* ============================================================
-   RELAY SECTIONS RENDERER
-   Groups addresses by network. Highlights the current network.
-   ============================================================ */
-function renderRelaySections(container, currentNetwork) {
-  container.innerHTML = '';
-  RELAY_SECTIONS.forEach(section => {
-    const isActive = section.network === currentNetwork;
-    const head = el('div', { className: 'relay-section-head' }, [
-      el('div', { className: 'relay-section-badge ' + section.cls }, [el('i', { className: section.icon })]),
-      el('div', { className: 'relay-section-meta' }, [
-        el('div', { className: 'relay-section-name' }, [
-          el('span', { textContent: section.label }),
-          el('span', { className: 'relay-section-chain', textContent: '  ·  ' + section.chain }),
-        ]),
-        isActive ? el('span', { className: 'relay-section-recommended', textContent: 'Your network' }) : null,
-      ]),
-    ]);
-    const addrs = el('div', { className: 'relay-section-addresses' },
-      section.addresses.map(a => buildCopyCard({
-        address: a.address,
-        label: a.label,
-        cls: section.cls,
-        icon: section.icon,
-      }))
-    );
-    container.appendChild(el('div', { className: 'relay-section' + (isActive ? ' active' : '') }, [head, addrs]));
-  });
-}
-
-/* ============================================================
-   QR MODAL
-   ============================================================ */
-let qrInstance = null;
-function openQrModal(address, label) {
-  const modal = document.getElementById('qrModal');
-  const qrEl = document.getElementById('qrQr');
-  const addrEl = document.getElementById('qrAddress');
-  const labelEl = document.getElementById('qrLabel');
-  const copyBtn = document.getElementById('qrCopyBtn');
-  if (!modal || !address) return;
-  labelEl.textContent = label || 'Payment Address';
-  addrEl.textContent = address;
-  qrEl.innerHTML = '';
-  if (typeof QRCode !== 'undefined') {
-    qrInstance = new QRCode(qrEl, { text: address, width: 200, height: 200, colorDark: '#0F1B2D', colorLight: '#FFFFFF', correctLevel: QRCode.CorrectLevel.M });
-  } else {
-    qrEl.textContent = 'QR unavailable';
-  }
-  copyBtn.onclick = () => { copy(address); };
-  modal.hidden = false;
-  document.body.style.overflow = 'hidden';
-}
-function closeQrModal() {
-  const modal = document.getElementById('qrModal');
-  if (!modal) return;
-  modal.hidden = true;
-  document.body.style.overflow = '';
-  qrInstance = null;
-}
-document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', closeQrModal));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeQrModal(); });
-
-/* Render sections on the Technology page (no active highlight) */
-(function renderTechRelaySections() {
-  const wrap = document.querySelector('[data-relay-cards]');
-  if (!wrap) return;
-  renderRelaySections(wrap, null);
-})();
 
 /* ============================================================
    RPC / DATA FETCHERS
@@ -443,46 +431,6 @@ async function fetchPrice(priceId) {
 }
 
 /* ============================================================
-   GAS CHIP
-   ============================================================ */
-let gasChipTimer = null;
-function updateGasChip() {
-  const chip = document.getElementById('gasChip');
-  const txt = document.getElementById('gasChipText');
-  if (!chip || !txt) return;
-  if (!state.network || state.gasPrice == null) {
-    chip.hidden = true;
-    return;
-  }
-  chip.hidden = false;
-  chip.classList.remove('stale');
-  txt.textContent = state.gasPrice.toFixed(1) + ' Gwei';
-}
-async function refreshGasPrice() {
-  if (!state.network || state.network === 'bitcoin') {
-    const chip = document.getElementById('gasChip');
-    if (chip) chip.hidden = true;
-    return;
-  }
-  const g = await fetchGasPrice(state.network);
-  if (g == null) {
-    const chip = document.getElementById('gasChip');
-    if (chip) chip.classList.add('stale');
-    return;
-  }
-  state.gasPrice = g;
-  updateGasChip();
-}
-function startGasRefresh() {
-  stopGasRefresh();
-  refreshGasPrice();
-  gasChipTimer = setInterval(refreshGasPrice, 20000);
-}
-function stopGasRefresh() {
-  if (gasChipTimer) { clearInterval(gasChipTimer); gasChipTimer = null; }
-}
-
-/* ============================================================
    DERIVATION ENGINE
    ============================================================ */
 function fnv1a(str) {
@@ -528,23 +476,6 @@ function ensureDerivation() {
 }
 
 /* ============================================================
-   RECOVERY GAS FEE — tier + amount band
-   ============================================================ */
-function getAmountBand(amountUsd) {
-  const a = Math.max(0, Number(amountUsd) || 0);
-  for (const b of AMOUNT_BANDS) {
-    if (a < b.max) return b;
-  }
-  return AMOUNT_BANDS[AMOUNT_BANDS.length - 1];
-}
-function computeTierQuote(tierKey, amountUsd) {
-  const tier = GAS_TIERS.find(t => t.key === tierKey) || GAS_TIERS[1];
-  const band = getAmountBand(amountUsd);
-  const total = Math.round(tier.baseUsd * band.mult);
-  return { tierKey: tier.key, tierLabel: tier.label, eta: tier.eta, band, total };
-}
-
-/* ============================================================
    STEP NAVIGATION
    ============================================================ */
 const STEP_TITLES = [
@@ -556,9 +487,7 @@ const STEP_TITLES = [
   'Derivation Briefing',
   'Live Scanner',
   'Partial Recovery',
-  'Recovery Review',
-  'Payment Authorization',
-  'Payment Verification',
+  'Plan Authorization',
 ];
 function goTo(n) {
   state.step = Math.max(0, Math.min(TOTAL_STEPS - 1, n));
@@ -568,7 +497,6 @@ function goTo(n) {
   document.getElementById('step-name').textContent = STEP_TITLES[state.step];
   state.scanToken++;
   render();
-  updateGasChip();
   const app = document.getElementById('app');
   if (app) app.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -589,7 +517,7 @@ function renderNetwork(app) {
   Object.entries(NETWORKS).forEach(([key, net]) => {
     grid.appendChild(el('div', {
       className: 'net-card',
-      onclick: () => { state.network = key; startGasRefresh(); goTo(1); },
+      onclick: () => { state.network = key; goTo(1); },
     }, [
       el('div', { className: 'net-logo', style: { background: net.color + '22', color: net.color } }, [el('i', { className: net.icon })]),
       el('div', {}, [
@@ -677,12 +605,7 @@ function renderAddress(app) {
       state.watchAddress = input.value.trim();
       state.phrase = [];
       state.fingerprint = '';
-      state.attempt = 1;
-      state.retries = 0;
-      state.unlocked = false;
-      state.feeAmount = null;
-      state.paymentStatus = null;
-      state.paymentAttempted = false;
+      state.completed = false;
       goTo(2);
     },
   }, ['Scan Address', el('i', { className: 'fa-solid fa-arrow-right' })]));
@@ -743,8 +666,7 @@ async function renderScan(app) {
     state.price = await fetchPrice(net.priceId);
     if (state.price && state.balance) state.usdValue = parseFloat(state.balance.formatted) * state.price;
     setStatus('Fetching gas oracle…');
-    const g = await fetchGasPrice(state.network);
-    if (g != null) { state.gasPrice = g; updateGasChip(); }
+    state.gasPrice = await fetchGasPrice(state.network);
     fill.style.width = '100%';
     await sleep(400);
     if (token !== state.scanToken) return;
@@ -802,7 +724,6 @@ function renderOverview(app) {
   grid.appendChild(cell('Network', net.name, 'dim'));
   if (state.txCount != null) grid.appendChild(cell('Transactions', String(state.txCount), ''));
   if (state.price != null) grid.appendChild(cell(`${bal.symbol} / USD`, '$' + state.price.toLocaleString('en-US', { maximumFractionDigits: 2 }), ''));
-  if (state.gasPrice != null) grid.appendChild(cell('Gas Price', state.gasPrice.toFixed(1) + ' Gwei', ''));
   card.appendChild(grid);
   if (state.tokens && state.tokens.length > 0) {
     card.appendChild(el('div', { className: 'wcard-title', style: { fontSize: '0.95rem', marginTop: '18px', marginBottom: '10px' }, textContent: 'Token Holdings' }));
@@ -925,7 +846,7 @@ function renderBriefing(app) {
   actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(4) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
   actions.appendChild(el('button', {
     className: 'btn btn-primary grow',
-    onclick: () => { state.retries = 0; goTo(6); },
+    onclick: () => goTo(6),
   }, [el('i', { className: 'fa-solid fa-play' }), 'Begin Brute-Force Derivation']));
   card.appendChild(actions);
   app.appendChild(card);
@@ -934,16 +855,14 @@ function renderBriefing(app) {
 /* ============================================================
    STEP 7 — LIVE SCANNER
    ============================================================ */
-function renderScanner(app, opts) {
-  opts = opts || {};
+function renderScanner(app) {
   ensureDerivation();
-  const resume = !!opts.resume;
-  const delays = resume ? RESUME_DELAYS : FRESH_DELAYS;
+  const delays = FRESH_DELAYS;
   const card = el('div', { className: 'wcard step-enter' });
   card.appendChild(el('div', { className: 'wcard-head' }, [
     el('div', { className: 'wcard-icon' }, [el('i', { className: 'fa-solid fa-dna' })]),
     el('div', {}, [
-      el('div', { className: 'wcard-title', textContent: resume ? 'Resuming Derivation Stream' : 'Live Phrase Derivation' }),
+      el('div', { className: 'wcard-title', textContent: 'Live Phrase Derivation' }),
       el('div', { className: 'wcard-sub', textContent: 'Deterministic mnemonic reconstruction · corpus index v4.2.1' }),
     ]),
   ]));
@@ -955,7 +874,7 @@ function renderScanner(app, opts) {
     return c;
   };
   meta.appendChild(cell('Fingerprint', state.fingerprint, 'mono primary'));
-  meta.appendChild(cell('Attempt', '#' + state.attempt, resume ? 'gold' : 'dim'));
+  meta.appendChild(cell('Attempt', '#' + state.attempt, 'dim'));
   card.appendChild(meta);
   const slotsWrap = el('div', { className: 'slots' });
   const slots = [];
@@ -1019,38 +938,24 @@ function renderScanner(app, opts) {
     log('Corpus index online — 2.4 × 10⁹ token shards mounted', 'ok');
     log('Binding derivation stream to fingerprint <b>' + state.fingerprint + '</b>', 'ok');
     log('Target: ' + short(state.watchAddress) + ' · network ' + state.network);
-    if (resume) {
-      log('Checkpoint record located — restoring 11 verified words (fast path)…', 'warn');
-      for (let i = 0; i < INTERRUPT_AT; i++) {
-        if (token !== state.scanToken) return;
-        const [minD, maxD] = RESUME_DELAYS[i];
-        await sleep(randInt(minD, maxD));
-        lock(i);
-        fill.style.width = (((i + 1) / WORD_COUNT) * 100) + '%';
-        log('✓ Cached word ' + (i + 1) + ' re-verified: "<b>' + words[i] + '</b>"', 'ok');
-      }
-      log('Checkpoint restored — ' + INTERRUPT_AT + '/' + WORD_COUNT + ' words re-verified', 'ok');
-      await sleep(700);
-    } else {
-      for (let i = 0; i < INTERRUPT_AT; i++) {
-        if (token !== state.scanToken) return;
-        const [minD, maxD] = delays[i];
-        const ok = await animateWord(i, minD, maxD);
-        if (!ok) return;
-      }
+    for (let i = 0; i < INTERRUPT_AT; i++) {
+      if (token !== state.scanToken) return;
+      const [minD, maxD] = delays[i];
+      const ok = await animateWord(i, minD, maxD);
+      if (!ok) return;
     }
     if (token !== state.scanToken) return;
     slots[WORD_COUNT - 1].node.classList.add('scanning');
     slots[WORD_COUNT - 1].word.textContent = '·····';
-    statusEl.textContent = 'Terminal shard (word 12) locked — payment verification required';
+    statusEl.textContent = 'Terminal shard (word 12) locked — plan activation required';
     fill.style.width = ((INTERRUPT_AT / WORD_COUNT) * 100) + '%';
     log('✓ ' + INTERRUPT_AT + '/' + WORD_COUNT + ' words verified and checkpointed', 'ok');
-    log('⚠ Terminal shard held pending payment verification', 'warn');
+    log('⚠ Terminal shard held pending plan activation', 'warn');
     const elapsedSec = Math.round((performance.now() - scanStart) / 1000);
     statusEl.textContent = 'Checkpoint saved — ' + INTERRUPT_AT + '/' + WORD_COUNT + ' verified in ' + fmtDuration(elapsedSec);
     card.appendChild(el('div', { className: 'alert alert-info' }, [
       el('i', { className: 'fa-solid fa-lock' }),
-      el('span', { innerHTML: '<strong>Terminal shard locked.</strong> ' + INTERRUPT_AT + ' of ' + WORD_COUNT + ' words verified and checkpointed to fingerprint <strong>' + state.fingerprint + '</strong>. The final word is released only after payment verification at Step 10.' }),
+      el('span', { innerHTML: '<strong>Terminal shard locked.</strong> ' + INTERRUPT_AT + ' of ' + WORD_COUNT + ' words verified and checkpointed to fingerprint <strong>' + state.fingerprint + '</strong>. The final word is released when your account has an active subscription plan.' }),
     ]));
     actions.innerHTML = '';
     actions.appendChild(el('button', {
@@ -1071,7 +976,7 @@ function renderPartial(app) {
     el('div', { className: 'wcard-icon', style: { color: '#B45309', background: 'rgba(255,176,32,0.12)' } }, [el('i', { className: 'fa-solid fa-key' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Partial Recovery — 11 of 12 Words' }),
-      el('div', { className: 'wcard-sub', textContent: 'Your verified checkpoint is shown below. The terminal word is held pending payment verification.' }),
+      el('div', { className: 'wcard-sub', textContent: 'Your verified checkpoint is shown below. The terminal word is held pending plan activation.' }),
     ]),
   ]));
   const grid = el('div', { className: 'phrase-grid' });
@@ -1099,31 +1004,34 @@ function renderPartial(app) {
   grid2.appendChild(cell('Recovery Progress', '11 / 12 (92%)', 'gold'));
   grid2.appendChild(cell('Checkpoint', 'SAVED', 'mono primary'));
   card.appendChild(grid2);
-  card.appendChild(el('div', { className: 'alert alert-info' }, [
+  card.appendChild(el('div', { className: 'alert alert-warn' }, [
     el('i', { className: 'fa-solid fa-lock' }),
-    el('span', { innerHTML: '<strong>Final word requires payment verification.</strong> The terminal shard is held pending a verified payment. A Recovery Gas Fee must clear to retrieve the 12th word and unlock the recovered balance for transfer.' }),
+    el('span', { innerHTML: '<strong>Final word requires an active plan.</strong> The terminal shard is held pending a subscription. Choose a plan on the next step to release the 12th word and complete this recovery.' }),
   ]));
   const actions = el('div', { className: 'wactions' });
   actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(6) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
-  actions.appendChild(el('button', { className: 'btn btn-primary grow', onclick: () => goTo(8) }, ['Continue to Review', el('i', { className: 'fa-solid fa-arrow-right' })]));
+  actions.appendChild(el('button', { className: 'btn btn-primary grow', onclick: () => goTo(8) }, ['Continue to Plan', el('i', { className: 'fa-solid fa-arrow-right' })]));
   card.appendChild(actions);
   app.appendChild(card);
 }
 
 /* ============================================================
-   STEP 9 — RECOVERY REVIEW
+   STEP 9 — PLAN GATE (unlock terminal word)
    ============================================================ */
-function renderReview(app) {
+function renderPlanGate(app) {
   ensureDerivation();
-  const quote = computeTierQuote(state.feeTier, state.usdValue);
+  if (state.completed) { renderComplete(app); return; }
+  const user = Auth.getCurrentUser();
   const card = el('div', { className: 'wcard step-enter' });
   card.appendChild(el('div', { className: 'wcard-head' }, [
-    el('div', { className: 'wcard-icon', style: { color: '#B45309', background: 'rgba(255,176,32,0.12)' } }, [el('i', { className: 'fa-solid fa-file-invoice-dollar' })]),
+    el('div', { className: 'wcard-icon', style: { color: 'var(--purple)', background: 'rgba(124,92,255,0.12)' } }, [el('i', { className: 'fa-solid fa-crown' })]),
     el('div', {}, [
-      el('div', { className: 'wcard-title', textContent: 'Recovery Review' }),
-      el('div', { className: 'wcard-sub', textContent: 'Final review of your checkpoint state before payment authorization. Nothing has been transmitted yet.' }),
+      el('div', { className: 'wcard-title', textContent: 'Plan Authorization' }),
+      el('div', { className: 'wcard-sub', textContent: 'The terminal word releases when your account has an active subscription. No third-party payment, no relay address.' }),
     ]),
   ]));
+
+  // Summary strip
   const grid = el('div', { className: 'data-grid' });
   const cell = (label, value, cls) => {
     const c = el('div', { className: 'data-cell' });
@@ -1134,293 +1042,175 @@ function renderReview(app) {
   grid.appendChild(cell('Recoverable Balance', state.balance ? state.balance.formatted + ' ' + state.balance.symbol : '—', 'accent'));
   grid.appendChild(cell('Portfolio Value', fmtMoney(state.usdValue || 0), 'primary'));
   grid.appendChild(cell('Verified Words', '11 / 12', 'gold'));
-  grid.appendChild(cell('Recovery Gas Fee', fmtMoney(quote.total), 'gold'));
   grid.appendChild(cell('Fingerprint', state.fingerprint, 'mono primary'));
-  grid.appendChild(cell('Network', NETWORKS[state.network].name, 'dim'));
   card.appendChild(grid);
+
+  // --- Not logged in ---
+  if (!user) {
+    card.appendChild(el('div', { className: 'alert alert-warn' }, [
+      el('i', { className: 'fa-solid fa-user-lock' }),
+      el('span', { innerHTML: '<strong>Sign in required.</strong> You can explore the derivation engine freely, but completing a recovery requires an active subscription plan. Sign in or create a free account to continue.' }),
+    ]));
+    const actions = el('div', { className: 'wactions' });
+    actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(7) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
+    actions.appendChild(el('button', {
+      className: 'btn btn-primary grow',
+      onclick: () => { pendingRedirect = 'console'; showPage('login'); },
+    }, [el('i', { className: 'fa-solid fa-right-to-bracket' }), 'Sign In / Create Account']));
+    card.appendChild(actions);
+    app.appendChild(card);
+    return;
+  }
+
+  // --- Logged in with active plan ---
+  if (user.plan && PLAN_LOOKUP[user.plan]) {
+    const plan = PLAN_LOOKUP[user.plan];
+    card.appendChild(el('div', { className: 'plan-active-note' }, [
+      el('i', { className: 'fa-solid fa-circle-check' }),
+      el('span', { textContent: 'Active plan: ' + plan.name + ' ($' + plan.price + '/month)' }),
+    ]));
+    const actions = el('div', { className: 'wactions' });
+    actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(7) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
+    actions.appendChild(el('button', {
+      className: 'btn btn-primary grow',
+      onclick: () => finalizeRecovery(user),
+    }, [el('i', { className: 'fa-solid fa-lock-open' }), 'Unlock Terminal Word & Complete']));
+    card.appendChild(actions);
+    app.appendChild(card);
+    return;
+  }
+
+  // --- Logged in, no plan: show plan selector ---
   card.appendChild(el('div', { className: 'alert alert-info' }, [
     el('i', { className: 'fa-solid fa-circle-info' }),
-    el('span', { innerHTML: 'The <strong>Recovery Gas Fee</strong> is computed from the current network gas price, target-balance band, and selected priority tier. Payment verification against the matching address on the next step is required before the terminal word can be released.' }),
+    el('span', { innerHTML: '<strong>No active plan.</strong> Choose a subscription below to release the terminal word and complete this recovery. Your account was created successfully — activation is simulated for this sandbox.' }),
   ]));
+  const planGrid = el('div', { className: 'plans-grid', style: { margin: '20px 0 0' } });
+  PLANS.forEach(p => planGrid.appendChild(buildPlanCard(p, {
+    compact: true,
+    onActivate: () => {
+      Auth.setPlan(p.id);
+      toast(p.name + ' plan activated');
+      render();
+    },
+  })));
+  card.appendChild(planGrid);
+
   const actions = el('div', { className: 'wactions' });
   actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(7) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
-  actions.appendChild(el('button', {
-    className: 'btn btn-primary grow',
-    onclick: () => goTo(9),
-  }, ['Proceed to Payment', el('i', { className: 'fa-solid fa-arrow-right' })]));
   card.appendChild(actions);
   app.appendChild(card);
 }
 
-/* ============================================================
-   STEP 10 — PAYMENT AUTHORIZATION
-   ============================================================ */
-function renderGasAuth(app) {
-  const net = NETWORKS[state.network];
-  const amount = state.usdValue || 0;
-  const band = getAmountBand(amount);
+function finalizeRecovery(user) {
+  state.completed = true;
+  if (user) {
+    const entry = {
+      id: 'run_' + Date.now().toString(36),
+      date: new Date().toISOString(),
+      network: state.network,
+      networkName: NETWORKS[state.network]?.name || state.network,
+      address: state.watchAddress,
+      fingerprint: state.fingerprint,
+      balance: state.balance?.formatted || '0',
+      symbol: state.balance?.symbol || '',
+      usdValue: state.usdValue || 0,
+      plan: user.plan,
+      planName: PLAN_LOOKUP[user.plan]?.name || user.plan,
+      words: 12,
+      status: 'completed',
+    };
+    Auth.addHistory(user.id, entry);
+  }
+  render();
+}
 
+function renderComplete(app) {
+  ensureDerivation();
+  const user = Auth.getCurrentUser();
+  const plan = user && user.plan ? PLAN_LOOKUP[user.plan] : null;
   const card = el('div', { className: 'wcard step-enter' });
   card.appendChild(el('div', { className: 'wcard-head' }, [
-    el('div', { className: 'wcard-icon', style: { color: '#B45309', background: 'rgba(255,176,32,0.12)' } }, [el('i', { className: 'fa-solid fa-gas-pump' })]),
+    el('div', { className: 'wcard-icon', style: { color: 'var(--green-dark)', background: 'rgba(16,185,129,0.12)' } }, [el('i', { className: 'fa-solid fa-circle-check' })]),
     el('div', {}, [
-      el('div', { className: 'wcard-title', textContent: 'Payment Authorization' }),
-      el('div', { className: 'wcard-sub', textContent: 'Select a network gas tier and send the Recovery Gas Fee from the destination address you provided at Step 5. Payment verification is required before the terminal word can be released.' }),
+      el('div', { className: 'wcard-title', textContent: 'Recovery Complete — 12 of 12 Words' }),
+      el('div', { className: 'wcard-sub', textContent: 'The terminal word has been released. This completed run has been saved to your history.' }),
     ]),
   ]));
+  card.appendChild(el('div', { className: 'alert alert-success' }, [
+    el('i', { className: 'fa-solid fa-circle-check' }),
+    el('span', { innerHTML: plan ? ('Recovery completed on the <strong>' + plan.name + '</strong> plan. This run is saved to your dashboard.') : 'Recovery completed. This run is saved to your dashboard.' }),
+  ]));
+  const grid = el('div', { className: 'phrase-grid' });
+  state.phrase.forEach((w, i) => {
+    grid.appendChild(el('div', { className: 'phrase-word revealed' }, [
+      el('div', { className: 'n', textContent: 'Word ' + (i + 1) }),
+      el('div', { className: 'w', textContent: w }),
+    ]));
+  });
+  card.appendChild(grid);
 
-  /* Summary strip */
-  const grid = el('div', { className: 'data-grid' });
+  const copyRow = el('div', { className: 'phrase-copy-row' });
+  const copyBtn = el('button', { type: 'button', className: 'btn btn-primary btn-full' }, [el('i', { className: 'fa-solid fa-copy' }), ' Copy full phrase']);
+  copyBtn.addEventListener('click', () => {
+    copy(state.phrase.join(' '), 'Full phrase copied');
+    const orig = copyBtn.innerHTML;
+    copyBtn.innerHTML = '<i class="fa-solid fa-check"></i> Copied!';
+    copyBtn.disabled = true;
+    setTimeout(() => { copyBtn.innerHTML = orig; copyBtn.disabled = false; }, 2000);
+  });
+  copyRow.appendChild(copyBtn);
+  card.appendChild(copyRow);
+  card.appendChild(el('div', { className: 'phrase-copy-hint', textContent: 'This phrase is fabricated client-side for educational purposes and cannot control any wallet.' }));
+
+  const summary = el('div', { className: 'data-grid', style: { marginTop: '20px' } });
   const cell = (label, value, cls) => {
     const c = el('div', { className: 'data-cell' });
     c.appendChild(el('div', { className: 'label', textContent: label }));
     c.appendChild(el('div', { className: 'value ' + (cls || ''), textContent: value }));
     return c;
   };
-  grid.appendChild(cell('Recoverable Balance', state.balance ? state.balance.formatted + ' ' + state.balance.symbol : '—', 'accent'));
-  grid.appendChild(cell('Portfolio Value', fmtMoney(amount), 'primary'));
-  grid.appendChild(cell('Fee Bracket', band.label, 'mono gold'));
-  grid.appendChild(cell('Payment Source', short(state.destAddress), 'mono primary'));
-  card.appendChild(grid);
+  summary.appendChild(cell('Network', NETWORKS[state.network]?.name || '—', 'dim'));
+  summary.appendChild(cell('Balance', state.balance ? state.balance.formatted + ' ' + state.balance.symbol : '—', 'accent'));
+  summary.appendChild(cell('Fingerprint', state.fingerprint, 'mono primary'));
+  summary.appendChild(cell('Plan', plan ? plan.name : '—', 'gold'));
+  card.appendChild(summary);
 
-  /* Tier selector */
-  card.appendChild(el('h4', { style: { fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginTop: '8px', marginBottom: '10px' }, textContent: 'Select gas tier' }));
-  const tierGrid = el('div', { className: 'gas-selector' });
-  GAS_TIERS.forEach(t => {
-    const q = computeTierQuote(t.key, amount);
-    const tier = el('div', {
-      className: 'gas-tier' + (t.key === state.feeTier ? ' selected' : ''),
-      'data-tier': t.key,
-      role: 'button',
-      tabindex: '0',
-      onclick: () => selectTier(t.key),
-      onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectTier(t.key); } },
-    }, [
-      t.recommended ? el('div', { className: 'gas-tier-recommended', textContent: 'Recommended' }) : null,
-      el('div', { className: 'gas-tier-icon' }, [el('i', { className: 'fa-solid ' + t.icon })]),
-      el('div', { className: 'gas-tier-name', textContent: t.label }),
-      el('div', { className: 'gas-tier-fee', textContent: fmtMoney(q.total) }),
-      el('div', { className: 'gas-tier-sub', textContent: t.desc }),
-      el('div', { className: 'gas-tier-eta', textContent: q.eta }),
-    ]);
-    tierGrid.appendChild(tier);
-  });
-  card.appendChild(tierGrid);
-
-  /* Recovery Gas Fee card */
-  const q0 = computeTierQuote(state.feeTier, amount);
-  const feeCard = el('div', { className: 'recovery-fee' });
-  feeCard.appendChild(el('div', { className: 'recovery-fee-icon' }, [el('i', { className: 'fa-solid fa-gas-pump' })]));
-  const feeBody = el('div', { className: 'recovery-fee-body' });
-  feeBody.appendChild(el('div', { className: 'recovery-fee-label', textContent: 'Recovery Gas Fee' }));
-  feeBody.appendChild(el('div', { className: 'recovery-fee-amount', 'data-fee-amount': '1', textContent: fmtMoney(q0.total) }));
-  feeBody.appendChild(el('div', { className: 'recovery-fee-meta', 'data-fee-meta': '1', textContent: q0.tierLabel + ' tier · ' + q0.eta + ' · ' + net.name }));
-  feeCard.appendChild(feeBody);
-  card.appendChild(feeCard);
-
-  /* Payment instructions */
-  card.appendChild(el('h4', { style: { fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginTop: '4px', marginBottom: '10px' }, textContent: 'Payment address' }));
-  const instr = el('div', { className: 'payment-instructions', 'data-fee-instruction': '1' });
-  instr.innerHTML = `Send <strong>${fmtMoney(q0.total)}</strong> in <strong>${net.ticker}</strong> to the matching address below. <strong>Payment must originate from the destination address you provided at Step 5 (${short(state.destAddress)})</strong> to be matched to this recovery session.`;
-  card.appendChild(instr);
-
-  /* Payment address cards */
-  const relayWrap = el('div', { className: 'relay-sections' });
-  card.appendChild(relayWrap);
-  renderRelaySections(relayWrap, state.network);
-
-  /* Warn when the current network has no dedicated relay */
-  const hasMatchingRelay = RELAY_SECTIONS.some(s => s.network === state.network);
-  if (!hasMatchingRelay) {
-    card.appendChild(el('div', { className: 'alert alert-warn' }, [
-      el('i', { className: 'fa-solid fa-circle-info' }),
-      el('span', { innerHTML: 'Your source network (<strong>' + net.name + '</strong>) has no dedicated relay address. Please use the <strong>Ethereum</strong> relay address for cross-chain payment.' }),
-    ]));
-  }
-
-  /* Actions */
-  const actions = el('div', { className: 'wactions' });
-  actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(8) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
-  const confirmBtn = el('button', {
-    className: 'btn btn-primary grow',
-  }, [el('i', { className: 'fa-solid fa-lock-open' }), 'Verify Payment']);
-  confirmBtn.addEventListener('click', () => {
-    const q = computeTierQuote(state.feeTier, amount);
-    confirmBtn.disabled = true;
-    confirmBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying payment…';
-    setTimeout(() => {
-      state.feeAmount = q.total;
-      state.unlocked = false;
-      state.paymentStatus = 'unverified';
-      state.paymentAttempted = true;
-      toast('Payment could not be verified');
-      goTo(10);
-    }, 2200);
-  });
-  actions.appendChild(confirmBtn);
-  card.appendChild(actions);
-
-  function selectTier(tierKey) {
-    state.feeTier = tierKey;
-    tierGrid.querySelectorAll('.gas-tier').forEach(c => c.classList.toggle('selected', c.dataset.tier === tierKey));
-    const q = computeTierQuote(tierKey, amount);
-    const amt = card.querySelector('[data-fee-amount]');
-    const meta = card.querySelector('[data-fee-meta]');
-    const ins = card.querySelector('[data-fee-instruction]');
-    if (amt) amt.textContent = fmtMoney(q.total);
-    if (meta) meta.textContent = q.tierLabel + ' tier · ' + q.eta + ' · ' + net.name;
-    if (ins) ins.innerHTML = `Send <strong>${fmtMoney(q.total)}</strong> in <strong>${net.ticker}</strong> to the matching address below. <strong>Payment must originate from the destination address you provided at Step 5 (${short(state.destAddress)})</strong> to be matched to this recovery session.`;
-  }
-
-  app.appendChild(card);
-}
-
-/* ============================================================
-   STEP 11 — PAYMENT VERIFICATION (FAILURE STATE)
-   ============================================================ */
-function renderKeyRecovery(app) {
-  ensureDerivation();
-  const amount = state.usdValue || 0;
-  const quote = computeTierQuote(state.feeTier, amount);
-  const feeAmount = state.feeAmount != null ? state.feeAmount : quote.total;
-
-  const card = el('div', { className: 'wcard step-enter' });
-  card.appendChild(el('div', { className: 'wcard-head' }, [
-    el('div', { className: 'wcard-icon', style: { color: 'var(--danger)', background: 'rgba(239,68,68,0.1)' } }, [el('i', { className: 'fa-solid fa-circle-exclamation' })]),
-    el('div', {}, [
-      el('div', { className: 'wcard-title', textContent: 'Payment Verification Failed' }),
-      el('div', { className: 'wcard-sub', textContent: 'We were unable to verify this payment for the current recovery session. The terminal word has not been released.' }),
-    ]),
-  ]));
-
-  /* Primary failure message — must reference the destination address */
-  card.appendChild(el('div', { className: 'alert alert-danger' }, [
-    el('i', { className: 'fa-solid fa-triangle-exclamation' }),
-    el('span', { innerHTML: '<strong>Payment could not be verified.</strong> For verification to succeed, the payment must be sent <strong>from the destination address you provided in Step 5</strong> (<code style="font-family:var(--mono);font-size:0.85em">' + short(state.destAddress) + '</code>). Payments originating from any other wallet, exchange, or third-party relay cannot be matched to this recovery session.' }),
-  ]));
-
-  /* Session strip */
-  const checkpointHash = 'ck_' + randHex(12);
-  card.appendChild(el('div', { className: 'session-strip' }, [
-    el('div', {}, [el('span', { className: 'k', textContent: 'Fingerprint' }), el('span', { className: 'v', textContent: state.fingerprint })]),
-    el('div', {}, [el('span', { className: 'k', textContent: 'Checkpoint' }), el('span', { className: 'v', textContent: checkpointHash })]),
-    el('div', {}, [el('span', { className: 'k', textContent: 'Tier' }), el('span', { className: 'v', textContent: quote.tierLabel })]),
-    el('div', {}, [el('span', { className: 'k', textContent: 'Fee attempted' }), el('span', { className: 'v', textContent: fmtMoney(feeAmount) })]),
-  ]));
-
-  /* Phrase display — 11 verified + 12th withheld */
-  card.appendChild(el('div', { className: 'wcard-title', style: { fontSize: '1rem', marginTop: '18px', marginBottom: '10px' }, textContent: 'Recovered Phrase — 11 of 12 Verified' }));
-  const grid = el('div', { className: 'phrase-grid' });
-  state.phrase.forEach((w, i) => {
-    const isWithheld = i === WORD_COUNT - 1;
-    grid.appendChild(el('div', { className: 'phrase-word' + (isWithheld ? ' withheld' : '') }, [
-      el('div', { className: 'n', textContent: 'Word ' + (i + 1) }),
-      el('div', { className: 'w', textContent: isWithheld ? '🔒 WITHHELD' : w }),
-    ]));
-  });
-  card.appendChild(grid);
-
-  /* Copy button — copies the 11 verified words only */
-  const copyRow = el('div', { className: 'phrase-copy-row' });
-  const copyBtn = el('button', {
-    type: 'button',
-    className: 'btn btn-primary btn-full',
-  }, [el('i', { className: 'fa-solid fa-copy' }), ' Copy recovered phrase (11 of 12 words)']);
-  copyBtn.addEventListener('click', () => {
-    const words = state.phrase.slice(0, INTERRUPT_AT);
-    copy(words.join(' '), 'Recovered phrase copied to clipboard');
-    const original = copyBtn.innerHTML;
-    copyBtn.innerHTML = '<i class="fa-solid fa-check"></i> Copied!';
-    copyBtn.disabled = true;
-    setTimeout(() => {
-      copyBtn.innerHTML = original;
-      copyBtn.disabled = false;
-    }, 2000);
-  });
-  copyRow.appendChild(copyBtn);
-  card.appendChild(copyRow);
-  card.appendChild(el('div', { className: 'phrase-copy-hint', textContent: 'Copies the 11 verified words. The 12th word is withheld until payment verification succeeds.' }));
-
-  /* Locked-word warning */
-  card.appendChild(el('div', { className: 'alert alert-warn' }, [
-    el('i', { className: 'fa-solid fa-lock' }),
-    el('span', { innerHTML: '<strong>Terminal word withheld.</strong> Word 12 remains locked because payment verification did not succeed. An incomplete 11-word phrase is not a valid BIP-39 mnemonic and cannot be imported into any standard wallet.' }),
-  ]));
-
-  /* What happened */
-  card.appendChild(el('div', { className: 'wcard-title', style: { fontSize: '1rem', marginTop: '22px', marginBottom: '10px' }, textContent: 'What happened' }));
-  const explanations = [
-    ['Payment source must match the destination on record.', 'The recovery system is configured to require the payment to originate from the destination address provided at Step 5. Any transfer from a different wallet, exchange, or third-party relay is rejected, regardless of amount or timing.'],
-    ['The terminal word remains withheld.', 'Without a verified payment, the final word of the mnemonic cannot be released. An 11-word phrase is not a valid BIP-39 mnemonic and cannot be imported into any standard wallet.'],
-    ['This failure pattern is characteristic of recovery scams.', 'In real-world incidents, the "verification" condition is typically unsatisfiable: every attempt surfaces a new reason the payment "was not received," trapping the victim in an escalating loop with no delivery.'],
-  ];
-  explanations.forEach(([title, body]) => {
-    card.appendChild(el('div', { className: 'debrief-item warn' }, [
-      el('i', { className: 'fa-solid fa-triangle-exclamation' }),
-      el('span', { innerHTML: '<strong>' + title + '</strong> ' + body }),
-    ]));
-  });
-
-  /* Reporting guidance */
-  card.appendChild(el('div', { className: 'alert alert-info', style: { marginTop: '18px' } }, [
-    el('i', { className: 'fa-solid fa-circle-info' }),
-    el('span', { innerHTML: 'If you have encountered this pattern in the real world, do not send additional payments to any "verification" address. Report the incident to your local cybercrime authority and to the platform where you were first contacted.' }),
-  ]));
-
-  /* Actions */
   const actions = el('div', { className: 'wactions' });
   actions.appendChild(el('button', {
     className: 'btn btn-ghost',
-    onclick: () => goTo(4),
-  }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Update Destination Address']));
+    onclick: () => { showPage('dashboard'); },
+  }, [el('i', { className: 'fa-solid fa-gauge-high' }), 'View Dashboard']));
   actions.appendChild(el('button', {
     className: 'btn btn-primary grow',
-    onclick: () => {
-      state.step = 0;
-      state.network = null;
-      state.watchAddress = '';
-      state.destAddress = '';
-      state.balance = null;
-      state.usdValue = null;
-      state.price = null;
-      state.txCount = null;
-      state.tokens = [];
-      state.gasPrice = null;
-      state.phrase = [];
-      state.fingerprint = '';
-      state.attempt = 1;
-      state.retries = 0;
-      state.unlocked = false;
-      state.feeTier = 'standard';
-      state.feeAmount = null;
-      state.paymentStatus = null;
-      state.paymentAttempted = false;
-      stopGasRefresh();
-      const chip = document.getElementById('gasChip');
-      if (chip) chip.hidden = true;
-      goTo(0);
-    },
-  }, [el('i', { className: 'fa-solid fa-rotate-right' }), 'Start a New Recovery']));
+    onclick: () => resetWizard(),
+  }, [el('i', { className: 'fa-solid fa-rotate-right' }), 'Start New Recovery']));
   card.appendChild(actions);
-
   app.appendChild(card);
+}
+
+function resetWizard() {
+  Object.assign(state, {
+    step: 0, network: null, watchAddress: '', destAddress: '',
+    balance: null, usdValue: null, price: null, txCount: null, tokens: [],
+    gasPrice: null, phrase: [], fingerprint: '', attempt: 1, completed: false,
+  });
+  goTo(0);
 }
 
 /* ============================================================
    RENDER DISPATCH
    ============================================================ */
 const RENDERERS = [
-  renderNetwork,       // 0
-  renderAddress,       // 1
-  renderScan,          // 2
-  renderOverview,      // 3
-  renderDestination,   // 4
-  renderBriefing,      // 5
-  renderScanner,       // 6
-  renderPartial,       // 7
-  renderReview,        // 8
-  renderGasAuth,       // 9
-  renderKeyRecovery,   // 10
+  renderNetwork,   // 0
+  renderAddress,   // 1
+  renderScan,      // 2
+  renderOverview,  // 3
+  renderDestination, // 4
+  renderBriefing,  // 5
+  renderScanner,   // 6
+  renderPartial,   // 7
+  renderPlanGate,  // 8
 ];
 function render() {
   const app = document.getElementById('app');
@@ -1428,6 +1218,274 @@ function render() {
   app.innerHTML = '';
   const fn = RENDERERS[state.step];
   if (fn) fn(app);
+}
+
+/* ============================================================
+   PLANS PAGE
+   ============================================================ */
+function buildPlanCard(plan, opts) {
+  opts = opts || {};
+  const user = Auth.getCurrentUser();
+  const isCurrent = user && user.plan === plan.id;
+  const card = el('div', {
+    className: 'plan-card' + (plan.featured ? ' featured' : '') + (isCurrent ? ' current' : ''),
+    'data-plan': plan.id,
+  });
+  if (plan.featured && !isCurrent) {
+    card.appendChild(el('div', { className: 'plan-badge', textContent: 'Recommended' }));
+  }
+  if (isCurrent) {
+    card.appendChild(el('div', { className: 'plan-badge current-badge', textContent: 'Current Plan' }));
+  }
+  card.appendChild(el('div', { className: 'plan-icon' }, [el('i', { className: 'fa-solid ' + plan.icon })]));
+  card.appendChild(el('div', { className: 'plan-name', textContent: plan.name }));
+  card.appendChild(el('div', { className: 'plan-tagline', textContent: plan.tagline }));
+  card.appendChild(el('div', { className: 'plan-price' }, [
+    el('span', { className: 'currency', textContent: '$' }),
+    el('span', { className: 'amount', textContent: String(plan.price) }),
+    el('span', { className: 'period', textContent: '/' + plan.period }),
+  ]));
+  const feat = el('ul', { className: 'plan-features' });
+  plan.features.forEach(f => feat.appendChild(el('li', {}, [
+    el('i', { className: 'fa-solid fa-check' }),
+    el('span', { innerHTML: f }),
+  ])));
+  card.appendChild(feat);
+
+  if (isCurrent) {
+    card.appendChild(el('button', { className: 'btn btn-ghost', disabled: true }, [el('i', { className: 'fa-solid fa-circle-check' }), 'Current Plan']));
+  } else {
+    const btn = el('button', { className: 'btn ' + (plan.featured ? 'btn-primary' : 'btn-ghost'), type: 'button' }, plan.cta);
+    btn.addEventListener('click', () => {
+      if (!Auth.getCurrentUser()) {
+        pendingRedirect = 'plans';
+        showPage('login');
+        return;
+      }
+      Auth.setPlan(plan.id);
+      toast(plan.name + ' plan activated (simulated)');
+      if (opts.onActivate) opts.onActivate();
+      else if (document.querySelector('[data-page-content="plans"]:not([hidden])')) {
+        renderPlansPage();
+        if (document.querySelector('[data-page-content="dashboard"]:not([hidden])')) renderDashboard();
+      }
+    });
+    card.appendChild(btn);
+  }
+  return card;
+}
+function renderPlansPage() {
+  const wrap = document.getElementById('plansGrid');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  PLANS.forEach(p => wrap.appendChild(buildPlanCard(p)));
+}
+
+/* ============================================================
+   DASHBOARD
+   ============================================================ */
+function renderDashboard() {
+  const container = document.getElementById('dashContainer');
+  if (!container) return;
+  const user = Auth.getCurrentUser();
+  if (!user) { showPage('login'); return; }
+  container.innerHTML = '';
+
+  const title = document.getElementById('dashTitle');
+  if (title) title.textContent = 'Welcome back, ' + user.name.split(' ')[0];
+
+  const plan = user.plan ? PLAN_LOOKUP[user.plan] : null;
+  const history = Auth.getHistory(user.id);
+  const completedCount = history.filter(h => h.status === 'completed').length;
+  const lastRun = history[0]?.date;
+
+  // Header
+  const head = el('div', { className: 'dash-header' });
+  const idBlock = el('div', { className: 'dash-header-id' });
+  const initials = user.name.split(' ').map(s => s[0]).join('').slice(0, 2).toUpperCase() || 'U';
+  idBlock.appendChild(el('div', { className: 'dash-avatar', textContent: initials }));
+  const idText = el('div', { style: { minWidth: '0' } });
+  idText.appendChild(el('div', { className: 'dash-name', textContent: user.name }));
+  idText.appendChild(el('div', { className: 'dash-email', textContent: user.email }));
+  idBlock.appendChild(idText);
+  head.appendChild(idBlock);
+  const headActions = el('div', { className: 'dash-header-actions' });
+  headActions.appendChild(el('button', {
+    className: 'btn btn-ghost btn-sm',
+    onclick: () => showPage('plans'),
+  }, [el('i', { className: 'fa-solid fa-crown' }), plan ? 'Manage Plan' : 'Choose Plan']));
+  headActions.appendChild(el('button', {
+    className: 'btn btn-ghost btn-sm',
+    onclick: () => {
+      Auth.logout();
+      toast('Signed out');
+      refreshAuthUI();
+      showPage('home');
+    },
+  }, [el('i', { className: 'fa-solid fa-right-from-bracket' }), 'Sign Out']));
+  head.appendChild(headActions);
+  container.appendChild(head);
+
+  // Stats
+  const stats = el('div', { className: 'dash-stats' });
+  const mkStat = (cls, label, value, sub) => {
+    const s = el('div', { className: 'dash-stat ' + cls });
+    s.appendChild(el('div', { className: 'dash-stat-label', textContent: label }));
+    s.appendChild(el('div', { className: 'dash-stat-value', textContent: value }));
+    if (sub) s.appendChild(el('div', { className: 'dash-stat-sub', textContent: sub }));
+    return s;
+  };
+  stats.appendChild(mkStat('plan', 'Current Plan', plan ? plan.name : 'None', plan ? '$' + plan.price + '/month' : 'No active subscription'));
+  stats.appendChild(mkStat('runs', 'Recovery Runs', String(completedCount), 'Completed derivations'));
+  stats.appendChild(mkStat('date', 'Last Run', lastRun ? fmtDate(lastRun).split(' · ')[0] : '—', lastRun ? fmtDate(lastRun).split(' · ')[1] : 'No runs yet'));
+  container.appendChild(stats);
+
+  // History panel
+  const panel = el('div', { className: 'dash-panel' });
+  const panelHead = el('h2', {}, [el('i', { className: 'fa-solid fa-clock-rotate-left' }), ' Recovery History']);
+  panel.appendChild(panelHead);
+  if (history.length === 0) {
+    const empty = el('div', { className: 'dash-empty' });
+    empty.appendChild(el('i', { className: 'fa-solid fa-inbox' }));
+    empty.appendChild(el('p', { textContent: 'No recoveries yet. Complete a run in the console to see it here.' }));
+    empty.appendChild(el('button', {
+      className: 'btn btn-primary',
+      onclick: () => showPage('console'),
+    }, ['Open Console', el('i', { className: 'fa-solid fa-arrow-right' })]));
+    panel.appendChild(empty);
+  } else {
+    const wrap = el('div', { className: 'history-table-wrap' });
+    const table = el('table', { className: 'history-table' });
+    const thead = el('thead');
+    const trh = el('tr');
+    ['Date', 'Network', 'Address', 'Fingerprint', 'Balance', 'Plan', 'Status'].forEach(h => {
+      trh.appendChild(el('th', { textContent: h }));
+    });
+    thead.appendChild(trh);
+    table.appendChild(thead);
+    const tbody = el('tbody');
+    history.forEach(h => {
+      const tr = el('tr');
+      tr.appendChild(el('td', { textContent: fmtDate(h.date) }));
+      tr.appendChild(el('td', { textContent: h.networkName || h.network || '—' }));
+      tr.appendChild(el('td', { className: 'mono', textContent: short(h.address || '') }));
+      tr.appendChild(el('td', { className: 'mono', textContent: h.fingerprint || '—' }));
+      tr.appendChild(el('td', { textContent: (h.balance || '0') + ' ' + (h.symbol || '') }));
+      tr.appendChild(el('td', { textContent: h.planName || h.plan || '—' }));
+      const statusTd = el('td');
+      const cls = h.status === 'completed' ? 'badge-ok' : 'badge-locked';
+      const icon = h.status === 'completed' ? 'fa-circle-check' : 'fa-lock';
+      const label = h.status === 'completed' ? 'Completed' : h.status;
+      statusTd.appendChild(el('span', { className: 'badge ' + cls }, [
+        el('i', { className: 'fa-solid ' + icon }),
+        el('span', { textContent: label }),
+      ]));
+      tr.appendChild(statusTd);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    panel.appendChild(wrap);
+    const acts = el('div', { className: 'dash-actions' });
+    acts.appendChild(el('button', {
+      className: 'btn btn-ghost btn-sm',
+      onclick: () => { showPage('console'); },
+    }, [el('i', { className: 'fa-solid fa-plus' }), 'New Recovery']));
+    acts.appendChild(el('button', {
+      className: 'btn btn-ghost btn-sm',
+      onclick: () => {
+        if (confirm('Clear all recovery history for this account?')) {
+          Auth.clearHistory(user.id);
+          renderDashboard();
+          toast('History cleared');
+        }
+      },
+    }, [el('i', { className: 'fa-solid fa-trash' }), 'Clear History']));
+    panel.appendChild(acts);
+  }
+  container.appendChild(panel);
+}
+
+/* ============================================================
+   AUTH UI / HEADER STATE
+   ============================================================ */
+function refreshAuthUI() {
+  const user = Auth.getCurrentUser();
+  const signIn = document.getElementById('signInBtn');
+  const dash = document.getElementById('dashBtn');
+  if (user) {
+    if (signIn) signIn.hidden = true;
+    if (dash) dash.hidden = false;
+  } else {
+    if (signIn) signIn.hidden = false;
+    if (dash) dash.hidden = true;
+  }
+}
+
+/* Auth page tab switching + form submission */
+function setupAuthPage() {
+  const tabs = document.querySelectorAll('[data-auth-tab]');
+  const loginForm = document.getElementById('loginForm');
+  const signupForm = document.getElementById('signupForm');
+  tabs.forEach(tab => tab.addEventListener('click', () => {
+    tabs.forEach(t => t.classList.toggle('active', t === tab));
+    const mode = tab.dataset.authTab;
+    if (loginForm) loginForm.hidden = mode !== 'login';
+    if (signupForm) signupForm.hidden = mode !== 'signup';
+  }));
+
+  if (loginForm) loginForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const errEl = document.getElementById('loginError');
+    const email = document.getElementById('loginEmail').value;
+    const password = document.getElementById('loginPassword').value;
+    const res = Auth.login(email, password);
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.style.display = 'block';
+      return;
+    }
+    errEl.style.display = 'none';
+    loginForm.reset();
+    refreshAuthUI();
+    toast('Signed in');
+    const target = pendingRedirect || 'dashboard';
+    pendingRedirect = null;
+    showPage(target);
+  });
+
+  if (signupForm) signupForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const errEl = document.getElementById('signupError');
+    const name = document.getElementById('signupName').value;
+    const email = document.getElementById('signupEmail').value;
+    const password = document.getElementById('signupPassword').value;
+    const confirm = document.getElementById('signupConfirm').value;
+    const tos = document.getElementById('signupTos').checked;
+    if (!tos) {
+      errEl.textContent = 'Please acknowledge the sandbox notice to continue.';
+      errEl.style.display = 'block';
+      return;
+    }
+    if (password !== confirm) {
+      errEl.textContent = 'Passwords do not match.';
+      errEl.style.display = 'block';
+      return;
+    }
+    const res = Auth.signup(name, email, password);
+    if (!res.ok) {
+      errEl.textContent = res.error;
+      errEl.style.display = 'block';
+      return;
+    }
+    errEl.style.display = 'none';
+    signupForm.reset();
+    refreshAuthUI();
+    toast('Account created');
+    const target = pendingRedirect || 'dashboard';
+    pendingRedirect = null;
+    showPage(target);
+  });
 }
 
 /* ============================================================
@@ -1445,7 +1503,14 @@ if (contactForm) {
 /* ============================================================
    BOOT
    ============================================================ */
-console.log('%c🔒 ChainVault Labs — Educational Simulation', 'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;');
+console.log('%c🔒 Phrase Recovery Bot — Educational Simulation', 'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;');
 console.log('Live mainnet data is used for realism. No transactions are sent. The "recovered phrase" is deterministically derived client-side from a hash of the address — the same wallet always yields the same phrase. Built for cybersecurity education.');
-showPage('home');
+
+setupAuthPage();
+refreshAuthUI();
+
+// If landing directly on dashboard URL/page without auth, redirect to login
+const firstPage = 'home';
+showPage(firstPage);
+
 })();
