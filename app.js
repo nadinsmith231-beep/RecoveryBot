@@ -2,309 +2,6 @@
 'use strict';
 
 /* ============================================================
-   PAGES / ROUTER
-   ============================================================ */
-const PAGES = ['home', 'console', 'plans', 'technology', 'security', 'developers', 'contact', 'login', 'dashboard'];
-const PROTECTED = ['dashboard'];
-let wizardMounted = false;
-let pendingRedirect = null;
-
-function showPage(name) {
-  if (!PAGES.includes(name)) name = 'home';
-  // Logged-in users shouldn't sit on the login page
-  if (name === 'login' && Auth.getCurrentUser()) name = 'dashboard';
-  // Protect dashboard
-  if (PROTECTED.includes(name) && !Auth.getCurrentUser()) {
-    pendingRedirect = name;
-    name = 'login';
-  }
-  document.querySelectorAll('[data-page-content]').forEach(el => {
-    el.hidden = el.dataset.pageContent !== name;
-  });
-  document.querySelectorAll('.nav-link[data-page]').forEach(el => {
-    el.classList.toggle('active', el.dataset.page === name);
-  });
-  if (name === 'console') {
-    // Always re-render on entry so auth changes are picked up
-    if (!wizardMounted) wizardMounted = true;
-    else state.scanToken++;      // cancel any in-flight scan
-    render();
-  }
-  if (name === 'dashboard') renderDashboard();
-  if (name === 'plans') renderPlansPage();
-  closeMenu();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-document.querySelectorAll('[data-page]').forEach(el => {
-  el.addEventListener('click', function (e) {
-    if (el.tagName === 'A' || el.tagName === 'BUTTON') e.preventDefault();
-    showPage(el.dataset.page);
-  });
-});
-
-/* ============================================================
-   MOBILE NAV
-   ============================================================ */
-const nav = document.getElementById('nav');
-const menuBtn = document.getElementById('menuBtn');
-function closeMenu() {
-  if (!nav || !menuBtn) return;
-  nav.classList.remove('is-open');
-  menuBtn.classList.remove('is-open');
-  menuBtn.setAttribute('aria-expanded', 'false');
-  menuBtn.setAttribute('aria-label', 'Open menu');
-  document.body.classList.remove('nav-open');
-}
-if (menuBtn && nav) {
-  menuBtn.addEventListener('click', function () {
-    const open = nav.classList.toggle('is-open');
-    menuBtn.classList.toggle('is-open', open);
-    menuBtn.setAttribute('aria-expanded', String(open));
-    menuBtn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
-    document.body.classList.toggle('nav-open', open);
-  });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
-}
-
-/* ============================================================
-   AUTH MODULE (client-side sandbox only)
-   ============================================================ */
-const Auth = (function () {
-  const KEY_USERS = 'prb_users_v1';
-  const KEY_SESSION = 'prb_session_v1';
-  const KEY_HISTORY = 'prb_history_v1_';
-  const SALT = 'prb_sandbox_v1';
-
-  function fnv1a(str) {
-    let h = 0x811c9dc5;
-    for (let i = 0; i < str.length; i++) {
-      h ^= str.charCodeAt(i);
-      h = Math.imul(h, 0x01000193) >>> 0;
-    }
-    return h >>> 0;
-  }
-  function hashPassword(pw) {
-    const s = SALT + pw + SALT;
-    let h1 = fnv1a(s).toString(16).padStart(8, '0');
-    let h2 = fnv1a(s + h1).toString(16).padStart(8, '0');
-    return h1 + h2;
-  }
-  function getUsers() {
-    try { return JSON.parse(localStorage.getItem(KEY_USERS) || '[]'); } catch (e) { return []; }
-  }
-  function saveUsers(list) {
-    try { localStorage.setItem(KEY_USERS, JSON.stringify(list)); } catch (e) {}
-  }
-  function getSession() {
-    try { return JSON.parse(localStorage.getItem(KEY_SESSION) || 'null'); } catch (e) { return null; }
-  }
-  function saveSession(s) {
-    try {
-      if (s) localStorage.setItem(KEY_SESSION, JSON.stringify(s));
-      else localStorage.removeItem(KEY_SESSION);
-    } catch (e) {}
-  }
-  function getCurrentUser() {
-    const s = getSession();
-    if (!s || !s.userId) return null;
-    return getUsers().find(u => u.id === s.userId) || null;
-  }
-  function signup(name, email, password) {
-    const users = getUsers();
-    const normalizedEmail = String(email || '').trim().toLowerCase();
-    if (!name || !name.trim()) return { ok: false, error: 'Please enter your name.' };
-    if (!normalizedEmail) return { ok: false, error: 'Please enter an email address.' };
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return { ok: false, error: 'Please enter a valid email address.' };
-    if (!password || password.length < 8) return { ok: false, error: 'Password must be at least 8 characters.' };
-    if (users.some(u => u.email === normalizedEmail)) return { ok: false, error: 'An account with this email already exists.' };
-    const user = {
-      id: 'usr_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8),
-      name: name.trim(),
-      email: normalizedEmail,
-      passHash: hashPassword(password),
-      plan: null,
-      planSince: null,
-      createdAt: new Date().toISOString(),
-    };
-    users.push(user);
-    saveUsers(users);
-    saveSession({ userId: user.id, loggedInAt: new Date().toISOString() });
-    return { ok: true, user };
-  }
-  function login(email, password) {
-    const users = getUsers();
-    const normalizedEmail = String(email || '').trim().toLowerCase();
-    const user = users.find(u => u.email === normalizedEmail);
-    if (!user) return { ok: false, error: 'No account found for that email.' };
-    if (user.passHash !== hashPassword(password || '')) return { ok: false, error: 'Incorrect password.' };
-    saveSession({ userId: user.id, loggedInAt: new Date().toISOString() });
-    return { ok: true, user };
-  }
-  function logout() {
-    saveSession(null);
-  }
-  function updateUser(mutator) {
-    const cur = getCurrentUser();
-    if (!cur) return null;
-    const users = getUsers();
-    const idx = users.findIndex(u => u.id === cur.id);
-    if (idx < 0) return null;
-    const updated = mutator(users[idx]) || users[idx];
-    users[idx] = updated;
-    saveUsers(users);
-    return updated;
-  }
-  function setPlan(planId) {
-    return updateUser(u => {
-      u.plan = planId;
-      u.planSince = planId ? new Date().toISOString() : null;
-      return u;
-    });
-  }
-  function getHistory(userId) {
-    try { return JSON.parse(localStorage.getItem(KEY_HISTORY + userId) || '[]'); } catch (e) { return []; }
-  }
-  function addHistory(userId, entry) {
-    const list = getHistory(userId);
-    list.unshift(entry);
-    if (list.length > 100) list.length = 100;
-    try { localStorage.setItem(KEY_HISTORY + userId, JSON.stringify(list)); } catch (e) {}
-  }
-  function clearHistory(userId) {
-    try { localStorage.removeItem(KEY_HISTORY + userId); } catch (e) {}
-  }
-  return { signup, login, logout, getCurrentUser, updateUser, setPlan, getHistory, addHistory, clearHistory };
-})();
-
-/* ============================================================
-   PLAN CATALOG
-   ============================================================ */
-const PLANS = [
-  {
-    id: 'basic', name: 'Basic', price: 35, period: 'month',
-    tagline: 'For individual security researchers',
-    icon: 'fa-user-shield',
-    features: [
-      '5 recovery runs per month',
-      'Ethereum, BSC, Polygon, Bitcoin',
-      'Standard derivation engine',
-      'Checkpoint &amp; resume',
-      'Email support',
-    ],
-    cta: 'Activate Basic',
-  },
-  {
-    id: 'standard', name: 'Standard', price: 80, period: 'month',
-    tagline: 'For active forensic teams',
-    icon: 'fa-users-gear',
-    featured: true,
-    features: [
-      '25 recovery runs per month',
-      'All supported networks',
-      'Priority derivation engine',
-      'Live RPC gas oracle',
-      'Full audit trail export',
-      'Priority support',
-    ],
-    cta: 'Activate Standard',
-  },
-  {
-    id: 'professional', name: 'Professional', price: 150, period: 'month',
-    tagline: 'For enterprise security labs',
-    icon: 'fa-building-shield',
-    features: [
-      'Unlimited recovery runs',
-      'All networks + new chains',
-      'GPU-accelerated engine',
-      'API &amp; SDK access',
-      'Webhook integration',
-      'Dedicated engineer',
-    ],
-    cta: 'Activate Professional',
-  },
-];
-const PLAN_LOOKUP = Object.fromEntries(PLANS.map(p => [p.id, p]));
-
-/* ============================================================
-   CONFIG
-   ============================================================ */
-const TOTAL_STEPS = 9;
-const WORD_COUNT = 12;
-const INTERRUPT_AT = 11;
-
-const FRESH_DELAYS = [
-  [8000, 16000], [8000, 16000],
-  [14000, 24000], [14000, 24000], [14000, 24000],
-  [14000, 24000], [14000, 24000], [14000, 24000],
-  [14000, 24000], [14000, 24000], [14000, 24000],
-];
-const RESUME_DELAYS = [
-  [1200, 2200], [1200, 2200],
-  [1800, 2800], [1800, 2800], [1800, 2800],
-  [1800, 2800], [1800, 2800], [1800, 2800],
-  [1800, 2800], [1800, 2800], [1800, 2800],
-];
-
-const NETWORKS = {
-  ethereum: { name: 'Ethereum', ticker: 'ETH', icon: 'fa-brands fa-ethereum', color: '#627eea', rpc: 'https://ethereum-rpc.publicnode.com', explorer: 'https://etherscan.io/address/', priceId: 'ethereum' },
-  bsc:      { name: 'BNB Smart Chain', ticker: 'BNB', icon: 'fa-solid fa-cubes', color: '#f3ba2f', rpc: 'https://bsc-rpc.publicnode.com', explorer: 'https://bscscan.com/address/', priceId: 'binancecoin' },
-  polygon:  { name: 'Polygon', ticker: 'POL', icon: 'fa-solid fa-hexagon-nodes', color: '#8247e5', rpc: 'https://polygon-bor-rpc.publicnode.com', explorer: 'https://polygonscan.com/address/', priceId: 'matic-network' },
-  bitcoin:  { name: 'Bitcoin', ticker: 'BTC', icon: 'fa-brands fa-bitcoin', color: '#f7931a', rpc: null, explorer: 'https://mempool.space/address/', priceId: 'bitcoin' },
-};
-
-const RAW_WORDLIST = [
-  'abandon','ability','able','about','above','absent','absorb','abstract','absurd','abuse','access','accident',
-  'baby','bachelor','bacon','badge','bag','balance','balcony','ball','bamboo','banana','banner','bar',
-  'cabin','cable','cactus','cage','cake','call','calm','camera','camp','canal','cancel','candy',
-  'dad','damage','damp','dance','danger','daring','dash','daughter','dawn','day','deal','debate',
-  'eager','eagle','early','earn','earth','easily','east','easy','echo','ecology','economy','edge',
-  'fabric','face','faculty','fade','faint','faith','fall','false','fame','family','famous','fan',
-  'gadget','gain','galaxy','gallery','game','gap','garage','garden','garlic','garment','gas','gate',
-  'habit','hair','half','hall','hammer','hamster','hand','handle','happy','harbor','hard','harmony',
-  'ice','icon','idea','identify','idle','ignore','illness','image','imitate','immense','impact','impose',
-  'jacket','jaguar','jar','jazz','jealous','jeans','jelly','jewel',
-  'kangaroo','keen','keep','kettle','key','kick','kidney','kind',
-  'label','labor','ladder','lady','lake','lamp','land','language','laptop','large','laser','last',
-  'machine','magic','magnet','maid','mail','main','major','make','mammal','manage','mandate','mango',
-  'name','napkin','narrow','nation','nature','near','neat','neck','need','negative','neglect','neither',
-  'oak','obey','object','oblige','obscure','observe','obtain','obvious','occur','ocean','october','odd',
-  'pact','paddle','page','pair','palace','palm','panda','panel','panic','panther','paper','parade',
-  'quality','quantum','quarter','queen','query','quest','question','quick',
-  'rabbit','raccoon','race','rack','radar','radio','rail','rain','raise','rally','ramp','ranch',
-  'sad','saddle','safari','safe','sail','salad','salmon','salon','salt','salute','same','sample',
-  'table','tackle','tag','tail','talent','talk','tank','tape','target','task','taste','tattoo',
-  'ugly','umbrella','unable','unaware','uncle','uncover','under','undo','unfair','unfold',
-  'vacant','vacuum','vague','valid','valley','valve','vanish','vapor','various','vast','vault','velvet',
-  'wage','wagon','wait','walk','wall','walnut','want','warfare','warm','warrior','wash','waste',
-  'xenon','xerox','xyloid','xylophone',
-  'yacht','yard','year','yellow','yesterday','yield','yoga','yogurt',
-  'zebra','zenith','zero','zest','zigzag','zinc','zipper','zircon','zodiac','zone','zoo','zoom'
-];
-const WORDLIST = Array.from(new Set(RAW_WORDLIST)).sort((a, b) => a.localeCompare(b));
-
-/* ============================================================
-   STATE
-   ============================================================ */
-const state = {
-  step: 0,
-  network: null,
-  watchAddress: '',
-  destAddress: '',
-  balance: null,
-  usdValue: null,
-  price: null,
-  txCount: null,
-  tokens: [],
-  gasPrice: null,
-  phrase: [],
-  fingerprint: '',
-  attempt: 1,
-  scanToken: 0,
-  completed: false,
-};
-
-/* ============================================================
    UTILITIES
    ============================================================ */
 function el(tag, attrs, children) {
@@ -343,13 +40,17 @@ function fmtDate(iso) {
            d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
   } catch (e) { return '—'; }
 }
-
+function fmtDateShort(iso) {
+  try { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }
+  catch (e) { return '—'; }
+}
 let toastTimer;
-function toast(msg) {
+function toast(msg, type) {
   const t = document.getElementById('toast');
   if (!t) return;
   clearTimeout(toastTimer);
-  t.innerHTML = '<i class="fa-solid fa-circle-check" aria-hidden="true"></i><span></span>';
+  const icon = type === 'warn' ? 'fa-triangle-exclamation' : type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check';
+  t.innerHTML = '<i class="fa-solid ' + icon + '"></i><span></span>';
   t.querySelector('span').textContent = msg;
   t.classList.add('show');
   toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
@@ -357,19 +58,446 @@ function toast(msg) {
 function copy(text, message) {
   const successMsg = message || 'Copied to clipboard';
   if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(text).then(() => toast(successMsg)).catch(() => toast('Copy failed'));
+    navigator.clipboard.writeText(text).then(() => toast(successMsg)).catch(() => toast('Copy failed', 'error'));
     return;
   }
   const ta = document.createElement('textarea');
   ta.value = text; ta.style.position = 'fixed'; ta.style.top = '-1000px';
   document.body.appendChild(ta); ta.select();
   try { document.execCommand('copy'); toast(successMsg); }
-  catch (e) { toast('Copy failed'); }
+  catch (e) { toast('Copy failed', 'error'); }
   ta.remove();
+}
+function fnv1a(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h >>> 0;
+}
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 /* ============================================================
-   RPC / DATA FETCHERS
+   PLANS
+   ============================================================ */
+const PLANS = {
+  basic: {
+    id: 'basic', name: 'Basic', tagline: 'Free starter tier',
+    price: 0, period: 'month', wordLimit: 11, runLimit: 3,
+    icon: 'fa-seedling',
+    features: [
+      '11-word recovery (word 12 locked)',
+      '3 recovery runs per month',
+      'Live mainnet scans',
+      'Ethereum, BSC, Polygon, Bitcoin',
+      'Basic dashboard &amp; history',
+      'Community support',
+    ],
+    lockedFeats: [
+      'Full 12-word phrase',
+      'History export',
+      '2FA &amp; security tools',
+      'Lost email recovery',
+      'API access',
+    ],
+  },
+  standard: {
+    id: 'standard', name: 'Standard', tagline: 'For active forensic teams',
+    price: 80, period: 'month', wordLimit: 12, runLimit: 25,
+    featured: true, icon: 'fa-shield-halved',
+    features: [
+      'Full 12-word recovery',
+      '25 recovery runs per month',
+      'Priority derivation engine',
+      'History export (JSON / CSV)',
+      '2FA &amp; email change tools',
+      'API key issuance',
+      'Priority support',
+    ],
+    lockedFeats: [
+      'Lost email recovery',
+      'Batch wallet recovery',
+      'Webhook integration',
+      'Unlimited runs',
+    ],
+  },
+  premium: {
+    id: 'premium', name: 'Premium', tagline: 'For enterprise security labs',
+    price: 150, period: 'month', wordLimit: 12, runLimit: Infinity,
+    icon: 'fa-crown',
+    features: [
+      'Full 12-word recovery',
+      'Unlimited recovery runs',
+      'Lost email recovery',
+      'Batch wallet recovery',
+      'API key management',
+      'Webhook integration',
+      'Dedicated engineer',
+      'All Standard features',
+    ],
+    lockedFeats: [],
+  },
+};
+const PLAN_LIST = [PLANS.basic, PLANS.standard, PLANS.premium];
+
+/* ============================================================
+   STORAGE / AUTH
+   ============================================================ */
+const STORAGE = {
+  users: 'prb:v6:users',
+  session: 'prb:v6:session',
+  history: 'prb:v6:history:',
+  otp: 'prb:v6:otp',
+  legacy: ['prb_users_v1', 'prb_session_v1', 'prb_history_v1_'],
+};
+function wipeLegacy() {
+  try {
+    STORAGE.legacy.forEach(k => localStorage.removeItem(k));
+    const toRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('prb_history_v1_')) toRemove.push(k);
+    }
+    toRemove.forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+}
+wipeLegacy();
+
+const SALT = 'prb_sandbox_v6';
+function hashPassword(pw) {
+  const s = SALT + pw + SALT;
+  const h1 = fnv1a(s).toString(16).padStart(8, '0');
+  const h2 = fnv1a(s + h1).toString(16).padStart(8, '0');
+  return h1 + h2;
+}
+
+const Auth = (function () {
+  function getUsers() { try { return JSON.parse(localStorage.getItem(STORAGE.users) || '[]'); } catch (e) { return []; } }
+  function saveUsers(list) { try { localStorage.setItem(STORAGE.users, JSON.stringify(list)); } catch (e) {} }
+  function getSession() { try { return JSON.parse(localStorage.getItem(STORAGE.session) || 'null'); } catch (e) { return null; } }
+  function saveSession(s) {
+    try { s ? localStorage.setItem(STORAGE.session, JSON.stringify(s)) : localStorage.removeItem(STORAGE.session); } catch (e) {}
+  }
+  function getCurrentUser() {
+    const s = getSession();
+    if (!s || !s.userId) return null;
+    const u = getUsers().find(x => x.id === s.userId);
+    if (!u) return null;
+    ensureQuotaFresh(u);
+    return u;
+  }
+  function nextMonthStart() {
+    const d = new Date();
+    d.setMonth(d.getMonth() + 1);
+    d.setDate(1); d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }
+  function ensureQuotaFresh(user) {
+    if (!user) return;
+    if (user.runsResetAt && Date.now() > user.runsResetAt) {
+      updateUser(u => { u.runsUsed = 0; u.runsResetAt = nextMonthStart(); return u; });
+    }
+  }
+  function signup(name, email, password) {
+    const users = getUsers();
+    const ne = String(email || '').trim().toLowerCase();
+    if (!name || !name.trim()) return { ok: false, error: 'Please enter your name.' };
+    if (!ne) return { ok: false, error: 'Please enter an email address.' };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ne)) return { ok: false, error: 'Please enter a valid email address.' };
+    if (!password || password.length < 8) return { ok: false, error: 'Password must be at least 8 characters.' };
+    if (users.some(u => u.email === ne)) return { ok: false, error: 'An account with this email already exists.' };
+    const user = {
+      id: 'usr_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8),
+      name: name.trim(), email: ne, passHash: hashPassword(password),
+      plan: 'basic', planSince: new Date().toISOString(),
+      runsUsed: 0, runsResetAt: nextMonthStart(),
+      twoFA: false, apiKey: null,
+      createdAt: new Date().toISOString(),
+    };
+    users.push(user);
+    saveUsers(users);
+    saveSession({ userId: user.id, loggedInAt: new Date().toISOString() });
+    return { ok: true, user };
+  }
+  function login(email, password) {
+    const users = getUsers();
+    const ne = String(email || '').trim().toLowerCase();
+    const user = users.find(u => u.email === ne);
+    if (!user) return { ok: false, error: 'No account found for that email.' };
+    if (user.passHash !== hashPassword(password || '')) return { ok: false, error: 'Incorrect password.' };
+    saveSession({ userId: user.id, loggedInAt: new Date().toISOString() });
+    return { ok: true, user };
+  }
+  function logout() { saveSession(null); }
+  function updateUser(mutator) {
+    const cur = getCurrentUser();
+    if (!cur) return null;
+    const users = getUsers();
+    const idx = users.findIndex(u => u.id === cur.id);
+    if (idx < 0) return null;
+    const updated = mutator(users[idx]) || users[idx];
+    users[idx] = updated;
+    saveUsers(users);
+    return updated;
+  }
+  function setPlan(planId) {
+    return updateUser(u => {
+      u.plan = planId;
+      u.planSince = planId ? new Date().toISOString() : null;
+      return u;
+    });
+  }
+  function getPlan(user) {
+    if (!user) return null;
+    return PLANS[user.plan] || null;
+  }
+  function getQuota(user) {
+    if (!user) return { used: 0, limit: 0, remaining: 0, unlimited: false };
+    const plan = PLANS[user.plan];
+    if (!plan) return { used: 0, limit: 0, remaining: 0, unlimited: false };
+    if (plan.runLimit === Infinity) return { used: user.runsUsed || 0, limit: Infinity, remaining: Infinity, unlimited: true };
+    const used = user.runsUsed || 0;
+    return { used, limit: plan.runLimit, remaining: Math.max(0, plan.runLimit - used), unlimited: false };
+  }
+  function canCompleteRecovery(user, wordCount) {
+    if (!user) return { ok: false, reason: 'not-signed-in' };
+    const plan = PLANS[user.plan];
+    if (!plan) return { ok: false, reason: 'no-plan' };
+    if (wordCount > plan.wordLimit) return { ok: false, reason: 'word-limit', plan };
+    const q = getQuota(user);
+    if (!q.unlimited && q.remaining <= 0) return { ok: false, reason: 'quota', plan, quota: q };
+    return { ok: true, plan, quota: q };
+  }
+  function recordRun() {
+    const cur = getCurrentUser();
+    if (!cur) return;
+    updateUser(u => {
+      if (!u.runsResetAt || Date.now() > u.runsResetAt) u.runsResetAt = nextMonthStart();
+      u.runsUsed = (u.runsUsed || 0) + 1;
+      return u;
+    });
+  }
+  function getHistory(userId) { try { return JSON.parse(localStorage.getItem(STORAGE.history + userId) || '[]'); } catch (e) { return []; } }
+  function addHistory(userId, entry) {
+    const list = getHistory(userId);
+    list.unshift(entry);
+    if (list.length > 100) list.length = 100;
+    try { localStorage.setItem(STORAGE.history + userId, JSON.stringify(list)); } catch (e) {}
+  }
+  function clearHistory(userId) { try { localStorage.removeItem(STORAGE.history + userId); } catch (e) {} }
+
+  // ---- OTP ----
+  function getOtp() { try { return JSON.parse(localStorage.getItem(STORAGE.otp) || 'null'); } catch (e) { return null; } }
+  function saveOtp(o) {
+    try { o ? localStorage.setItem(STORAGE.otp, JSON.stringify(o)) : localStorage.removeItem(STORAGE.otp); } catch (e) {}
+  }
+  function generateOtpCode() { return String(Math.floor(100000 + Math.random() * 900000)); }
+  function createOtp(email, purpose, userData) {
+    const code = generateOtpCode();
+    const otp = {
+      email: email.toLowerCase(), code, purpose, userData: userData || null,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 5 * 60 * 1000,
+      attempts: 0,
+      resendAt: Date.now() + 60 * 1000,
+      resends: 0,
+    };
+    saveOtp(otp);
+    return otp;
+  }
+  function verifyOtp(code) {
+    const o = getOtp();
+    if (!o) return { ok: false, error: 'No verification in progress.' };
+    if (Date.now() > o.expiresAt) return { ok: false, error: 'Code expired. Please request a new one.', expired: true };
+    if (o.attempts >= 3) return { ok: false, error: 'Too many attempts. Please request a new code.', locked: true };
+    if (String(code) !== o.code) {
+      o.attempts++;
+      saveOtp(o);
+      return { ok: false, error: `Incorrect code. ${3 - o.attempts} attempt${3 - o.attempts === 1 ? '' : 's'} remaining.` };
+    }
+    return { ok: true, otp: o };
+  }
+  function resendOtp() {
+    const o = getOtp();
+    if (!o) return { ok: false, error: 'No verification in progress.' };
+    if (Date.now() < o.resendAt) {
+      return { ok: false, error: 'Please wait ' + Math.ceil((o.resendAt - Date.now()) / 1000) + 's before resending.' };
+    }
+    o.code = generateOtpCode();
+    o.attempts = 0;
+    o.expiresAt = Date.now() + 5 * 60 * 1000;
+    o.resendAt = Date.now() + 60 * 1000;
+    o.resends = (o.resends || 0) + 1;
+    saveOtp(o);
+    return { ok: true, otp: o };
+  }
+  function clearOtp() { saveOtp(null); }
+
+  return {
+    signup, login, logout, getCurrentUser, updateUser, setPlan, getPlan,
+    getQuota, canCompleteRecovery, recordRun,
+    getHistory, addHistory, clearHistory,
+    createOtp, verifyOtp, resendOtp, clearOtp, getOtp, saveOtp,
+  };
+})();
+
+/* ============================================================
+   ROUTER
+   ============================================================ */
+const PAGES = ['home', 'console', 'plans', 'technology', 'security', 'developers', 'contact', 'login', 'dashboard'];
+const PROTECTED = ['dashboard', 'console'];
+let wizardMounted = false;
+let pendingRedirect = null;
+
+function showPage(name) {
+  if (!PAGES.includes(name)) name = 'home';
+  if (name === 'login' && Auth.getCurrentUser()) name = 'dashboard';
+  if (PROTECTED.includes(name) && !Auth.getCurrentUser()) {
+    pendingRedirect = name;
+    name = 'login';
+  }
+  document.querySelectorAll('[data-page-content]').forEach(el => {
+    el.hidden = el.dataset.pageContent !== name;
+  });
+  document.querySelectorAll('.nav-link[data-page]').forEach(el => {
+    el.classList.toggle('active', el.dataset.page === name);
+  });
+  if (name === 'console') {
+    if (!wizardMounted) wizardMounted = true;
+    else state.scanToken++;
+    render();
+  }
+  if (name === 'dashboard') renderDashboard();
+  if (name === 'plans') renderPlansPage();
+  if (name === 'login') setupAuthPageState();
+  closeMenu();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+document.querySelectorAll('[data-page]').forEach(el => {
+  el.addEventListener('click', function (e) {
+    if (el.tagName === 'A' || el.tagName === 'BUTTON') e.preventDefault();
+    showPage(el.dataset.page);
+  });
+});
+document.querySelectorAll('[data-legal]').forEach(el => {
+  el.addEventListener('click', e => {
+    e.preventDefault();
+    showLegalModal(el.dataset.legal);
+  });
+});
+
+/* ============================================================
+   MOBILE NAV
+   ============================================================ */
+const nav = document.getElementById('nav');
+const menuBtn = document.getElementById('menuBtn');
+function closeMenu() {
+  if (!nav || !menuBtn) return;
+  nav.classList.remove('is-open');
+  menuBtn.classList.remove('is-open');
+  menuBtn.setAttribute('aria-expanded', 'false');
+  menuBtn.setAttribute('aria-label', 'Open menu');
+  document.body.classList.remove('nav-open');
+}
+if (menuBtn && nav) {
+  menuBtn.addEventListener('click', function () {
+    const open = nav.classList.toggle('is-open');
+    menuBtn.classList.toggle('is-open', open);
+    menuBtn.setAttribute('aria-expanded', String(open));
+    menuBtn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    document.body.classList.toggle('nav-open', open);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+}
+
+/* ============================================================
+   NETWORKS + WORDLIST
+   ============================================================ */
+const NETWORKS = {
+  ethereum: { name: 'Ethereum', ticker: 'ETH', icon: 'fa-brands fa-ethereum', color: '#627eea', rpc: 'https://ethereum-rpc.publicnode.com', explorer: 'https://etherscan.io/address/', priceId: 'ethereum' },
+  bsc: { name: 'BNB Smart Chain', ticker: 'BNB', icon: 'fa-solid fa-cubes', color: '#f3ba2f', rpc: 'https://bsc-rpc.publicnode.com', explorer: 'https://bscscan.com/address/', priceId: 'binancecoin' },
+  polygon: { name: 'Polygon', ticker: 'POL', icon: 'fa-solid fa-hexagon-nodes', color: '#8247e5', rpc: 'https://polygon-bor-rpc.publicnode.com', explorer: 'https://polygonscan.com/address/', priceId: 'matic-network' },
+  bitcoin: { name: 'Bitcoin', ticker: 'BTC', icon: 'fa-brands fa-bitcoin', color: '#f7931a', rpc: null, explorer: 'https://mempool.space/address/', priceId: 'bitcoin' },
+};
+const RAW_WORDLIST = [
+  'abandon','ability','able','about','above','absent','absorb','abstract','absurd','abuse','access','accident',
+  'baby','bachelor','bacon','badge','bag','balance','balcony','ball','bamboo','banana','banner','bar',
+  'cabin','cable','cactus','cage','cake','call','calm','camera','camp','canal','cancel','candy',
+  'dad','damage','damp','dance','danger','daring','dash','daughter','dawn','day','deal','debate',
+  'eager','eagle','early','earn','earth','easily','east','easy','echo','ecology','economy','edge',
+  'fabric','face','faculty','fade','faint','faith','fall','false','fame','family','famous','fan',
+  'gadget','gain','galaxy','gallery','game','gap','garage','garden','garlic','garment','gas','gate',
+  'habit','hair','half','hall','hammer','hamster','hand','handle','happy','harbor','hard','harmony',
+  'ice','icon','idea','identify','idle','ignore','illness','image','imitate','immense','impact','impose',
+  'jacket','jaguar','jar','jazz','jealous','jeans','jelly','jewel',
+  'kangaroo','keen','keep','kettle','key','kick','kidney','kind',
+  'label','labor','ladder','lady','lake','lamp','land','language','laptop','large','laser','last',
+  'machine','magic','magnet','maid','mail','main','major','make','mammal','manage','mandate','mango',
+  'name','napkin','narrow','nation','nature','near','neat','neck','need','negative','neglect','neither',
+  'oak','obey','object','oblige','obscure','observe','obtain','obvious','occur','ocean','october','odd',
+  'pact','paddle','page','pair','palace','palm','panda','panel','panic','panther','paper','parade',
+  'quality','quantum','quarter','queen','query','quest','question','quick',
+  'rabbit','raccoon','race','rack','radar','radio','rail','rain','raise','rally','ramp','ranch',
+  'sad','saddle','safari','safe','sail','salad','salmon','salon','salt','salute','same','sample',
+  'table','tackle','tag','tail','talent','talk','tank','tape','target','task','taste','tattoo',
+  'ugly','umbrella','unable','unaware','uncle','uncover','under','undo','unfair','unfold',
+  'vacant','vacuum','vague','valid','valley','valve','vanish','vapor','various','vast','vault','velvet',
+  'wage','wagon','wait','walk','wall','walnut','want','warfare','warm','warrior','wash','waste',
+  'xenon','xerox','xyloid','xylophone',
+  'yacht','yard','year','yellow','yesterday','yield','yoga','yogurt',
+  'zebra','zenith','zero','zest','zigzag','zinc','zipper','zircon','zodiac','zone','zoo','zoom'
+];
+const WORDLIST = Array.from(new Set(RAW_WORDLIST)).sort((a, b) => a.localeCompare(b));
+
+/* ============================================================
+   STATE + CONFIG
+   ============================================================ */
+const TOTAL_STEPS = 9;
+const WORD_COUNT = 12;
+const INTERRUPT_AT = 11;
+const FRESH_DELAYS = [[8000,16000],[8000,16000],[14000,24000],[14000,24000],[14000,24000],[14000,24000],[14000,24000],[14000,24000],[14000,24000],[14000,24000],[14000,24000]];
+
+const state = {
+  step: 0, network: null, watchAddress: '', destAddress: '',
+  balance: null, usdValue: null, price: null, txCount: null, tokens: [],
+  gasPrice: null, phrase: [], fingerprint: '', attempt: 1, scanToken: 0, completed: false,
+};
+
+/* ============================================================
+   DERIVATION
+   ============================================================ */
+function derivePhrase(address) {
+  const seed = fnv1a(`wallet-phrase:v5:${address.toLowerCase()}`);
+  const rand = mulberry32(seed);
+  const out = []; const used = new Set();
+  while (out.length < WORD_COUNT) {
+    const w = WORDLIST[Math.floor(rand() * WORDLIST.length)];
+    if (used.has(w)) continue;
+    used.add(w);
+    out.push(w);
+  }
+  return out;
+}
+function deriveFingerprint(address) {
+  const seed = fnv1a(`wallet-fp:v5:${address.toLowerCase()}`);
+  const rand = mulberry32(seed);
+  const hex = n => Array.from({ length: n }, () => Math.floor(rand() * 256).toString(16).padStart(2, '0')).join('');
+  return `${hex(3)}-${hex(2)}-${hex(3)}`.toUpperCase();
+}
+function ensureDerivation() {
+  if (state.phrase.length) return;
+  state.phrase = derivePhrase(state.watchAddress);
+  state.fingerprint = deriveFingerprint(state.watchAddress);
+}
+
+/* ============================================================
+   RPC FETCHERS
    ============================================================ */
 async function rpcCall(url, method, params) {
   const res = await fetch(url, {
@@ -434,69 +562,413 @@ async function fetchPrice(priceId) {
 }
 
 /* ============================================================
-   DERIVATION ENGINE
+   MODAL SYSTEM
    ============================================================ */
-function fnv1a(str) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
+let modalCloseHandler = null;
+function openModal(contentNode, opts) {
+  opts = opts || {};
+  const modal = document.getElementById('modal');
+  const card = document.getElementById('modalCard');
+  if (!modal || !card) return;
+  card.className = 'modal-card' + (opts.className ? ' ' + opts.className : '');
+  card.innerHTML = '';
+  if (!opts.noClose) {
+    const closeBtn = el('button', { type: 'button', className: 'modal-close', 'aria-label': 'Close' }, [
+      el('i', { className: 'fa-solid fa-xmark' }),
+    ]);
+    closeBtn.addEventListener('click', closeModal);
+    card.appendChild(closeBtn);
   }
-  return h >>> 0;
+  card.appendChild(contentNode);
+  modal.hidden = false;
+  document.body.style.overflow = 'hidden';
+  modalCloseHandler = opts.onClose || null;
 }
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+function closeModal() {
+  const modal = document.getElementById('modal');
+  if (!modal) return;
+  modal.hidden = true;
+  document.body.style.overflow = '';
+  const card = document.getElementById('modalCard');
+  if (card) card.innerHTML = '';
+  if (modalCloseHandler) { try { modalCloseHandler(); } catch (e) {} }
+  modalCloseHandler = null;
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-modal-close]')) closeModal();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    const modal = document.getElementById('modal');
+    if (modal && !modal.hidden) closeModal();
+  }
+});
+
+function showLegalModal(type) {
+  const data = {
+    terms: {
+      title: 'Terms of Service',
+      body: `<p><strong>PhraseRecovery-Bot is an educational simulation.</strong> Nothing on this site constitutes financial, legal, or security advice.</p>
+      <h3>Use of the sandbox</h3><p>You may use this environment to explore the mechanics of deterministic mnemonic derivation. All accounts, plans, and phrases generated inside this environment are fabricated for training purposes.</p>
+      <h3>No real funds</h3><p>No real cryptocurrency is transferred, escrowed, or claimed. Phrases shown are deterministically derived from the input address and cannot control any wallet.</p>
+      <h3>Acceptable use</h3><ul><li>Do not attempt to use this tool on wallets you do not own.</li><li>Do not present output from this sandbox as evidence in any real proceeding.</li><li>Do not misrepresent this tool as a real recovery service.</li></ul>`,
+    },
+    privacy: {
+      title: 'Privacy Policy',
+      body: `<p><strong>This sandbox stores all data locally in your browser</strong> via <code>localStorage</code>. No information is transmitted to any server, except for the RPC and price lookups described below.</p>
+      <h3>What is stored locally</h3><ul><li>Demo account (name, email, password hash, plan).</li><li>OTP verification state (during a verification attempt).</li><li>Recovery history (addresses, fingerprints, timestamps).</li></ul>
+      <h3>Third-party requests</h3><p>The console makes read-only requests to public RPC endpoints and price APIs to display live on-chain data. No addresses are logged by us.</p>
+      <h3>Your control</h3><p>Clear site data in your browser to wipe the sandbox entirely.</p>`,
+    },
+    compliance: {
+      title: 'Compliance',
+      body: `<p><strong>Educational environment.</strong> This sandbox is designed for cybersecurity coursework, forensic training, and scam-awareness education.</p>
+      <h3>Intended audience</h3><ul><li>Security professionals learning about mnemonic derivation.</li><li>Forensic analysts studying recovery workflows.</li><li>Students studying the mechanics of crypto scams.</li></ul>
+      <h3>Out-of-scope uses</h3><p>This tool is not certified for use in real recovery operations, incident response, or legal proceedings.</p>`,
+    },
+    disclosure: {
+      title: 'Responsible Disclosure',
+      body: `<p>If you believe you've found a security issue in this educational sandbox, please report it to <a href="mailto:security@phraserecovery.bot">security@phraserecovery.bot</a>.</p>
+      <h3>Please include</h3><ul><li>A description of the issue.</li><li>Steps to reproduce.</li><li>Any proof-of-concept (screenshots or text).</li></ul>
+      <h3>Response</h3><p>We aim to acknowledge reports within 72 hours. This is a training environment, so findings are primarily used to improve course materials.</p>`,
+    },
   };
-}
-function derivePhrase(address) {
-  const seed = fnv1a(`wallet-phrase:v5:${address.toLowerCase()}`);
-  const rand = mulberry32(seed);
-  const out = [];
-  const used = new Set();
-  while (out.length < WORD_COUNT) {
-    const w = WORDLIST[Math.floor(rand() * WORDLIST.length)];
-    if (used.has(w)) continue;
-    used.add(w);
-    out.push(w);
-  }
-  return out;
-}
-function deriveFingerprint(address) {
-  const seed = fnv1a(`wallet-fp:v5:${address.toLowerCase()}`);
-  const rand = mulberry32(seed);
-  const hex = n => Array.from({ length: n }, () => Math.floor(rand() * 256).toString(16).padStart(2, '0')).join('');
-  return `${hex(3)}-${hex(2)}-${hex(3)}`.toUpperCase();
-}
-function ensureDerivation() {
-  if (state.phrase.length) return;
-  state.phrase = derivePhrase(state.watchAddress);
-  state.fingerprint = deriveFingerprint(state.watchAddress);
+  const d = data[type] || data.terms;
+  const wrap = el('div', {});
+  wrap.appendChild(el('div', { className: 'modal-icon' }, [el('i', { className: 'fa-solid fa-file-contract' })]));
+  wrap.appendChild(el('h2', { className: 'modal-title', id: 'modalTitle', textContent: d.title }));
+  wrap.appendChild(el('div', { className: 'modal-body', innerHTML: d.body }));
+  const actions = el('div', { className: 'modal-actions' });
+  const closeBtn = el('button', { className: 'btn btn-primary', type: 'button' }, ['Close']);
+  closeBtn.addEventListener('click', closeModal);
+  actions.appendChild(closeBtn);
+  wrap.appendChild(actions);
+  openModal(wrap);
 }
 
 /* ============================================================
-   STEP NAVIGATION
+   LIMIT WALL
    ============================================================ */
-const STEP_TITLES = [
-  'Network Selection',
-  'Watch Address',
-  'Ledger Scan',
-  'Account Overview',
-  'Destination',
-  'Derivation Briefing',
-  'Live Scanner',
-  'Partial Recovery',
-  'Plan Authorization',
-];
+function showLimitWall(info) {
+  info = info || {};
+  const currentUser = Auth.getCurrentUser();
+  const currentPlan = currentUser ? PLANS[currentUser.plan] : null;
+  const wrap = el('div', {});
+
+  wrap.appendChild(el('div', { className: 'modal-icon limit-wall-icon' }, [el('i', { className: 'fa-solid fa-lock' })]));
+  wrap.appendChild(el('h2', { className: 'modal-title', id: 'modalTitle', textContent: 'Recovery Limit Elapsed' }));
+
+  let subText = 'Your current plan does not authorize this recovery.';
+  if (info.reason === 'word-limit') subText = `Your ${info.plan?.name || 'current'} plan allows a maximum of ${info.plan?.wordLimit || 11} words. You have reached the end of your allowance for this recovery.`;
+  else if (info.reason === 'quota') subText = `You have used all ${info.quota?.limit || 0} recovery runs included in your ${info.plan?.name || ''} plan this month.`;
+  else if (info.reason === 'not-signed-in') subText = 'Sign in or create an account to continue with a recovery.';
+  wrap.appendChild(el('p', { className: 'modal-sub', textContent: subText }));
+
+  if (info.reason !== 'not-signed-in') {
+    wrap.appendChild(el('div', { className: 'limit-wall-detail' }, [
+      el('i', { className: 'fa-solid fa-triangle-exclamation' }),
+      el('span', { innerHTML: '<strong>You must subscribe</strong> to unlock the terminal word and complete this recovery. No exceptions — subscription entitlement is enforced on the server-side of the derivation pipeline.' }),
+    ]));
+
+    const preview = el('div', { className: 'limit-plans-preview' });
+    PLAN_LIST.forEach(p => {
+      if (p.id === 'basic') return;
+      const row = el('div', { className: 'limit-plan-row' + (p.featured ? ' featured' : '') }, [
+        el('div', { className: 'limit-plan-name' }, [
+          el('i', { className: 'fa-solid ' + p.icon }),
+          el('span', { textContent: p.name }),
+          el('span', { style: { fontSize: '0.7rem', fontWeight: 600, color: 'var(--muted)' }, textContent: '· ' + p.wordLimit + ' words' }),
+        ]),
+        el('div', { className: 'limit-plan-price', textContent: '$' + p.price + '/mo' }),
+      ]);
+      preview.appendChild(row);
+    });
+    wrap.appendChild(preview);
+  }
+
+  const actions = el('div', { className: 'modal-actions' });
+  const cancelBtn = el('button', { className: 'btn btn-ghost', type: 'button' }, ['Not Now']);
+  cancelBtn.addEventListener('click', () => {
+    closeModal();
+    if (info.onCancel) info.onCancel();
+  });
+  actions.appendChild(cancelBtn);
+  const upgradeBtn = el('button', { className: 'btn btn-rose', type: 'button' }, [
+    el('i', { className: 'fa-solid fa-crown' }),
+    info.reason === 'not-signed-in' ? 'Sign In' : 'View Plans & Subscribe',
+  ]);
+  upgradeBtn.addEventListener('click', () => {
+    closeModal();
+    if (info.reason === 'not-signed-in') { pendingRedirect = 'plans'; showPage('login'); }
+    else showPage('plans');
+  });
+  actions.appendChild(upgradeBtn);
+  wrap.appendChild(actions);
+
+  openModal(wrap, { className: 'limit-wall', noClose: true });
+}
+
+/* ============================================================
+   AUTH UI (forms + OTP)
+   ============================================================ */
+let otpTimerInterval = null;
+
+function setupAuthPageState() {
+  const forms = document.getElementById('authForms');
+  const otp = document.getElementById('authOtp');
+  const existing = Auth.getOtp();
+  if (existing && Date.now() < existing.expiresAt + 60 * 1000) {
+    if (forms) forms.hidden = true;
+    if (otp) otp.hidden = false;
+    renderOtpScreen(existing);
+  } else {
+    if (forms) forms.hidden = false;
+    if (otp) otp.hidden = true;
+    if (existing) Auth.clearOtp();
+  }
+  const title = document.getElementById('authHeadTitle');
+  const sub = document.getElementById('authHeadSub');
+  if (title) title.textContent = 'Welcome to PhraseRecovery-Bot';
+  if (sub) sub.textContent = 'Sign in to start a recovery — or create a free account.';
+}
+
+function startOtp(email, purpose, userData) {
+  const otp = Auth.createOtp(email, purpose, userData);
+  const forms = document.getElementById('authForms');
+  const otpScreen = document.getElementById('authOtp');
+  if (forms) forms.hidden = true;
+  if (otpScreen) otpScreen.hidden = false;
+  renderOtpScreen(otp);
+  const first = document.querySelector('.otp-input');
+  if (first) setTimeout(() => first.focus(), 120);
+}
+
+function renderOtpScreen(otp) {
+  if (!otp) return;
+  const emailEl = document.getElementById('otpEmail');
+  const codeEl = document.getElementById('otpInboxCode');
+  const timerEl = document.getElementById('otpInboxTimer');
+  const errEl = document.getElementById('otpError');
+  const resendBtn = document.getElementById('otpResendBtn');
+  const headTitle = document.getElementById('authHeadTitle');
+  const headSub = document.getElementById('authHeadSub');
+  if (headTitle) headTitle.textContent = 'Verify your email';
+  if (headSub) headSub.textContent = 'One more step to secure your account.';
+  if (emailEl) emailEl.textContent = otp.email;
+  if (codeEl) codeEl.textContent = otp.code.split('').join(' ');
+  if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+  document.querySelectorAll('.otp-input').forEach(inp => { inp.value = ''; });
+  if (resendBtn) { resendBtn.disabled = true; }
+
+  clearInterval(otpTimerInterval);
+  otpTimerInterval = setInterval(() => {
+    const current = Auth.getOtp();
+    if (!current) { clearInterval(otpTimerInterval); return; }
+    const now = Date.now();
+    const expireIn = Math.max(0, Math.ceil((current.expiresAt - now) / 1000));
+    if (timerEl) {
+      const m = Math.floor(expireIn / 60), s = expireIn % 60;
+      timerEl.textContent = expireIn > 0 ? `Expires in ${m}:${String(s).padStart(2, '0')}` : 'Code expired';
+    }
+    if (resendBtn) {
+      const resendIn = Math.max(0, Math.ceil((current.resendAt - now) / 1000));
+      if (resendIn > 0) {
+        resendBtn.disabled = true;
+        resendBtn.textContent = `Resend in ${resendIn}s`;
+      } else {
+        resendBtn.disabled = false;
+        resendBtn.textContent = 'Resend code';
+      }
+    }
+    if (expireIn <= 0) clearInterval(otpTimerInterval);
+  }, 500);
+  // immediate paint
+  const now = Date.now();
+  const expireIn = Math.max(0, Math.ceil((otp.expiresAt - now) / 1000));
+  if (timerEl) {
+    const m = Math.floor(expireIn / 60), s = expireIn % 60;
+    timerEl.textContent = expireIn > 0 ? `Expires in ${m}:${String(s).padStart(2, '0')}` : 'Code expired';
+  }
+}
+
+function getOtpInputValue() {
+  return Array.from(document.querySelectorAll('.otp-input')).map(i => i.value).join('');
+}
+
+function submitOtp() {
+  const val = getOtpInputValue();
+  const errEl = document.getElementById('otpError');
+  if (val.length !== 6) {
+    if (errEl) { errEl.textContent = 'Please enter all 6 digits.'; errEl.hidden = false; }
+    return;
+  }
+  const res = Auth.verifyOtp(val);
+  if (!res.ok) {
+    if (errEl) { errEl.textContent = res.error; errEl.hidden = false; }
+    if (res.locked) {
+      // don't auto-resend; user must click resend
+    }
+    return;
+  }
+  // Success — complete sign-in/up
+  const otp = res.otp;
+  clearInterval(otpTimerInterval);
+  if (otp.purpose === 'signup') {
+    const d = otp.userData || {};
+    const signupRes = Auth.signup(d.name, d.email, d.password);
+    Auth.clearOtp();
+    if (!signupRes.ok) {
+      toast(signupRes.error, 'error');
+      showAuthForms();
+      return;
+    }
+    toast('Account created — Free Basic plan activated', 'success');
+  } else {
+    // signin — session already saved at login step? No — we saved nothing on login yet.
+    const d = otp.userData || {};
+    const loginRes = Auth.login(d.email, d.password);
+    Auth.clearOtp();
+    if (!loginRes.ok) {
+      toast(loginRes.error, 'error');
+      showAuthForms();
+      return;
+    }
+    toast('Signed in');
+  }
+  refreshAuthUI();
+  const target = pendingRedirect || 'dashboard';
+  pendingRedirect = null;
+  showPage(target);
+}
+
+function showAuthForms() {
+  clearInterval(otpTimerInterval);
+  const forms = document.getElementById('authForms');
+  const otp = document.getElementById('authOtp');
+  if (forms) forms.hidden = false;
+  if (otp) otp.hidden = true;
+  const title = document.getElementById('authHeadTitle');
+  const sub = document.getElementById('authHeadSub');
+  if (title) title.textContent = 'Welcome to PhraseRecovery-Bot';
+  if (sub) sub.textContent = 'Sign in to start a recovery — or create a free account.';
+}
+
+function setupAuthPage() {
+  const tabs = document.querySelectorAll('[data-auth-tab]');
+  const loginForm = document.getElementById('loginForm');
+  const signupForm = document.getElementById('signupForm');
+  tabs.forEach(tab => tab.addEventListener('click', () => {
+    tabs.forEach(t => t.classList.toggle('active', t === tab));
+    const mode = tab.dataset.authTab;
+    if (loginForm) loginForm.hidden = mode !== 'login';
+    if (signupForm) signupForm.hidden = mode !== 'signup';
+  }));
+
+  // LOGIN SUBMIT — validate credentials, then send OTP
+  if (loginForm) loginForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const errEl = document.getElementById('loginError');
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+    // Validate credentials exist without creating a session
+    const users = JSON.parse(localStorage.getItem(STORAGE.users) || '[]');
+    const user = users.find(u => u.email === email.toLowerCase());
+    if (!user) { errEl.textContent = 'No account found for that email.'; errEl.style.display = 'block'; return; }
+    if (user.passHash !== hashPassword(password)) { errEl.textContent = 'Incorrect password.'; errEl.style.display = 'block'; return; }
+    errEl.style.display = 'none';
+    loginForm.reset();
+    startOtp(email, 'signin', { email, password });
+  });
+
+  // SIGNUP SUBMIT — validate, then send OTP
+  if (signupForm) signupForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const errEl = document.getElementById('signupError');
+    const name = document.getElementById('signupName').value;
+    const email = document.getElementById('signupEmail').value;
+    const password = document.getElementById('signupPassword').value;
+    const confirm = document.getElementById('signupConfirm').value;
+    const tos = document.getElementById('signupTos').checked;
+    if (!tos) { errEl.textContent = 'Please acknowledge the sandbox notice to continue.'; errEl.style.display = 'block'; return; }
+    if (password !== confirm) { errEl.textContent = 'Passwords do not match.'; errEl.style.display = 'block'; return; }
+    const users = JSON.parse(localStorage.getItem(STORAGE.users) || '[]');
+    if (users.some(u => u.email === email.trim().toLowerCase())) {
+      errEl.textContent = 'An account with this email already exists.'; errEl.style.display = 'block'; return;
+    }
+    if (password.length < 8) { errEl.textContent = 'Password must be at least 8 characters.'; errEl.style.display = 'block'; return; }
+    errEl.style.display = 'none';
+    signupForm.reset();
+    startOtp(email, 'signup', { name, email, password });
+  });
+
+  // OTP input navigation
+  const inputs = document.querySelectorAll('.otp-input');
+  inputs.forEach((inp, i) => {
+    inp.addEventListener('input', e => {
+      const v = e.target.value.replace(/\D/g, '').slice(0, 1);
+      e.target.value = v;
+      if (v && i < inputs.length - 1) inputs[i + 1].focus();
+      if (getOtpInputValue().length === 6) submitOtp();
+    });
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Backspace' && !e.target.value && i > 0) inputs[i - 1].focus();
+    });
+    inp.addEventListener('paste', e => {
+      e.preventDefault();
+      const text = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 6);
+      text.split('').forEach((d, j) => { if (inputs[j]) inputs[j].value = d; });
+      const nextEmpty = Math.min(text.length, 5);
+      if (inputs[nextEmpty]) inputs[nextEmpty].focus();
+      if (text.length === 6) submitOtp();
+    });
+  });
+
+  const submitBtn = document.getElementById('otpSubmitBtn');
+  if (submitBtn) submitBtn.addEventListener('click', submitOtp);
+
+  const resendBtn = document.getElementById('otpResendBtn');
+  if (resendBtn) resendBtn.addEventListener('click', () => {
+    const r = Auth.resendOtp();
+    const errEl = document.getElementById('otpError');
+    if (!r.ok) { if (errEl) { errEl.textContent = r.error; errEl.hidden = false; } return; }
+    if (errEl) errEl.hidden = true;
+    const codeEl = document.getElementById('otpInboxCode');
+    if (codeEl) codeEl.textContent = r.otp.code.split('').join(' ');
+    toast('New code sent');
+    renderOtpScreen(r.otp);
+  });
+
+  const backBtn = document.getElementById('otpBackBtn');
+  if (backBtn) backBtn.addEventListener('click', () => {
+    Auth.clearOtp();
+    showAuthForms();
+  });
+}
+
+/* ============================================================
+   HEADER AUTH STATE
+   ============================================================ */
+function refreshAuthUI() {
+  const user = Auth.getCurrentUser();
+  const signIn = document.getElementById('signInBtn');
+  const dash = document.getElementById('dashBtn');
+  if (user) {
+    if (signIn) signIn.hidden = true;
+    if (dash) dash.hidden = false;
+  } else {
+    if (signIn) signIn.hidden = false;
+    if (dash) dash.hidden = true;
+  }
+}
+
+/* ============================================================
+   WIZARD — STEP NAVIGATION
+   ============================================================ */
+const STEP_TITLES = ['Network Selection','Watch Address','Ledger Scan','Account Overview','Destination','Derivation Briefing','Live Scanner','Partial Recovery','Plan Authorization'];
 function goTo(n) {
-  // Block advancing past Network Selection without a session
   if (n > 0 && !Auth.getCurrentUser()) {
     pendingRedirect = 'console';
-    toast('Please sign in to start a recovery');
+    toast('Please sign in to start a recovery', 'warn');
     showPage('login');
     return;
   }
@@ -511,9 +983,7 @@ function goTo(n) {
   if (app) app.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-/* ============================================================
-   STEP 1 — NETWORK SELECTION
-   ============================================================ */
+/* STEP 1 — NETWORK */
 function renderNetwork(app) {
   const card = el('div', { className: 'wcard step-enter' });
   card.appendChild(el('div', { className: 'wcard-head' }, [
@@ -523,28 +993,25 @@ function renderNetwork(app) {
       el('div', { className: 'wcard-sub', textContent: 'Choose the blockchain where the watch-only wallet is deployed.' }),
     ]),
   ]));
-
   if (!Auth.getCurrentUser()) {
     card.appendChild(el('div', { className: 'alert alert-warn' }, [
       el('i', { className: 'fa-solid fa-lock' }),
-      el('span', { innerHTML: '<strong>Sign in required to start.</strong> You can explore this console freely, but a recovery run must be started while signed in. Only signed-in users can progress past this step.' }),
+      el('span', { innerHTML: '<strong>Sign in required.</strong> The recovery console requires an authenticated account. Sign in or create a free account to continue.' }),
     ]));
+    const actions = el('div', { className: 'wactions' });
+    actions.appendChild(el('button', {
+      className: 'btn btn-primary grow', type: 'button',
+      onclick: () => { pendingRedirect = 'console'; showPage('login'); },
+    }, [el('i', { className: 'fa-solid fa-right-to-bracket' }), 'Sign In / Create Account']));
+    card.appendChild(actions);
+    app.appendChild(card);
+    return;
   }
-
   const grid = el('div', { className: 'net-grid' });
   Object.entries(NETWORKS).forEach(([key, net]) => {
     grid.appendChild(el('div', {
       className: 'net-card',
-      onclick: () => {
-        if (!Auth.getCurrentUser()) {
-          pendingRedirect = 'console';
-          toast('Sign in to start a recovery');
-          showPage('login');
-          return;
-        }
-        state.network = key;
-        goTo(1);
-      },
+      onclick: () => { state.network = key; goTo(1); },
     }, [
       el('div', { className: 'net-logo', style: { background: net.color + '22', color: net.color } }, [el('i', { className: net.icon })]),
       el('div', {}, [
@@ -561,9 +1028,7 @@ function renderNetwork(app) {
   app.appendChild(card);
 }
 
-/* ============================================================
-   STEP 2 — WATCH ADDRESS
-   ============================================================ */
+/* STEP 2 — WATCH ADDRESS */
 function renderAddress(app) {
   const card = el('div', { className: 'wcard step-enter' });
   const net = NETWORKS[state.network];
@@ -578,7 +1043,7 @@ function renderAddress(app) {
   const placeholder = isBtc ? '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa' : '0x742d35Cc6634C0532925a3b844Bc454e4438f44e';
   const input = el('input', { type: 'text', className: 'mono', placeholder, value: state.watchAddress, spellcheck: 'false', autocomplete: 'off' });
   const errEl = el('span', { className: 'field-error', style: { display: 'none' } });
-  const field = el('div', { className: 'field' }, [
+  card.appendChild(el('div', { className: 'field' }, [
     el('label', { textContent: 'Public Address' }),
     el('div', { className: 'input-row' }, [
       input,
@@ -592,8 +1057,7 @@ function renderAddress(app) {
       }, [el('i', { className: 'fa-solid fa-paste' }), 'Paste']),
     ]),
     errEl,
-  ]);
-  card.appendChild(field);
+  ]));
   card.appendChild(el('button', {
     className: 'btn-icon', type: 'button',
     style: { width: '100%', padding: '11px', marginBottom: '14px', justifyContent: 'center' },
@@ -610,11 +1074,9 @@ function renderAddress(app) {
     if (!v) { errEl.style.display = 'none'; return false; }
     if (!ok) {
       errEl.textContent = isBtc ? 'Invalid Bitcoin address format.' : 'Invalid address — must be 42 characters starting with 0x.';
-      errEl.style.display = 'block';
-      return false;
+      errEl.style.display = 'block'; return false;
     }
-    errEl.style.display = 'none';
-    return true;
+    errEl.style.display = 'none'; return true;
   };
   input.addEventListener('input', validate);
   const actions = el('div', { className: 'wactions' });
@@ -623,16 +1085,11 @@ function renderAddress(app) {
     className: 'btn btn-primary grow',
     onclick: () => {
       if (!validate()) {
-        if (!input.value.trim()) {
-          errEl.textContent = 'Please enter an address to continue.';
-          errEl.style.display = 'block';
-        }
+        if (!input.value.trim()) { errEl.textContent = 'Please enter an address to continue.'; errEl.style.display = 'block'; }
         return;
       }
       state.watchAddress = input.value.trim();
-      state.phrase = [];
-      state.fingerprint = '';
-      state.completed = false;
+      state.phrase = []; state.fingerprint = ''; state.completed = false;
       goTo(2);
     },
   }, ['Scan Address', el('i', { className: 'fa-solid fa-arrow-right' })]));
@@ -641,9 +1098,7 @@ function renderAddress(app) {
   setTimeout(() => input.focus(), 100);
 }
 
-/* ============================================================
-   STEP 3 — LEDGER SCAN
-   ============================================================ */
+/* STEP 3 — LEDGER SCAN */
 async function renderScan(app) {
   const net = NETWORKS[state.network];
   const token = state.scanToken;
@@ -723,13 +1178,10 @@ async function renderScan(app) {
   }
 }
 
-/* ============================================================
-   STEP 4 — ACCOUNT OVERVIEW
-   ============================================================ */
+/* STEP 4 — OVERVIEW */
 function renderOverview(app) {
   const net = NETWORKS[state.network];
-  const bal = state.balance;
-  const usd = state.usdValue;
+  const bal = state.balance; const usd = state.usdValue;
   const card = el('div', { className: 'wcard step-enter' });
   card.appendChild(el('div', { className: 'wcard-head' }, [
     el('div', { className: 'wcard-icon', style: { color: 'var(--green-dark)', background: 'rgba(16,185,129,0.1)' } }, [el('i', { className: 'fa-solid fa-circle-check' })]),
@@ -754,9 +1206,8 @@ function renderOverview(app) {
   card.appendChild(grid);
   if (state.tokens && state.tokens.length > 0) {
     card.appendChild(el('div', { className: 'wcard-title', style: { fontSize: '0.95rem', marginTop: '18px', marginBottom: '10px' }, textContent: 'Token Holdings' }));
-    const tokWrap = el('div');
     state.tokens.forEach(t => {
-      tokWrap.appendChild(el('div', {
+      card.appendChild(el('div', {
         style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 'var(--r)', marginBottom: '6px', fontSize: '0.85rem', gap: '10px' },
       }, [
         el('div', { style: { minWidth: '0' } }, [
@@ -766,7 +1217,6 @@ function renderOverview(app) {
         el('div', { style: { fontFamily: 'var(--mono)', fontWeight: '600', color: 'var(--teal)', whiteSpace: 'nowrap' }, textContent: t.balance }),
       ]));
     });
-    card.appendChild(tokWrap);
   }
   card.appendChild(el('div', { className: 'alert alert-info' }, [
     el('i', { className: 'fa-solid fa-arrow-up-right-from-square' }),
@@ -778,9 +1228,7 @@ function renderOverview(app) {
   app.appendChild(card);
 }
 
-/* ============================================================
-   STEP 5 — DESTINATION
-   ============================================================ */
+/* STEP 5 — DESTINATION */
 function renderDestination(app) {
   const card = el('div', { className: 'wcard step-enter' });
   const isBtc = state.network === 'bitcoin';
@@ -793,26 +1241,23 @@ function renderDestination(app) {
   ]));
   const input = el('input', { type: 'text', className: 'mono', placeholder: isBtc ? 'bc1q… or 1… or 3…' : '0x…', value: state.destAddress, spellcheck: 'false', autocomplete: 'off' });
   const errEl = el('span', { className: 'field-error', style: { display: 'none' } });
-  const hint = el('span', { className: 'field-hint', textContent: 'Make sure you control this address — transfers to a wrong address cannot be reversed.' });
-  card.appendChild(el('div', { className: 'field' }, [el('label', { textContent: 'Receiving Address' }), input, hint, errEl]));
+  card.appendChild(el('div', { className: 'field' }, [
+    el('label', { textContent: 'Receiving Address' }),
+    input,
+    el('span', { className: 'field-hint', textContent: 'Make sure you control this address — transfers to a wrong address cannot be reversed.' }),
+    errEl,
+  ]));
   const validate = () => {
     const v = input.value.trim();
     let ok = false;
     if (isBtc) ok = /^(1|3|bc1)[a-zA-HJ-NP-Z0-9]{25,62}$/.test(v);
     else ok = /^0x[a-fA-F0-9]{40}$/.test(v);
     if (!v) { errEl.style.display = 'none'; return false; }
-    if (!ok) {
-      errEl.textContent = isBtc ? 'Invalid Bitcoin address.' : 'Invalid — must be 42 characters starting with 0x.';
-      errEl.style.display = 'block';
-      return false;
-    }
+    if (!ok) { errEl.textContent = isBtc ? 'Invalid Bitcoin address.' : 'Invalid — must be 42 characters starting with 0x.'; errEl.style.display = 'block'; return false; }
     if (v.toLowerCase() === state.watchAddress.toLowerCase()) {
-      errEl.textContent = 'Destination cannot be the same as the watch-only address.';
-      errEl.style.display = 'block';
-      return false;
+      errEl.textContent = 'Destination cannot be the same as the watch-only address.'; errEl.style.display = 'block'; return false;
     }
-    errEl.style.display = 'none';
-    return true;
+    errEl.style.display = 'none'; return true;
   };
   input.addEventListener('input', validate);
   const actions = el('div', { className: 'wactions' });
@@ -821,10 +1266,7 @@ function renderDestination(app) {
     className: 'btn btn-primary grow',
     onclick: () => {
       if (!validate()) {
-        if (!input.value.trim()) {
-          errEl.textContent = 'Please enter a destination address.';
-          errEl.style.display = 'block';
-        }
+        if (!input.value.trim()) { errEl.textContent = 'Please enter a destination address.'; errEl.style.display = 'block'; }
         return;
       }
       state.destAddress = input.value.trim();
@@ -836,9 +1278,7 @@ function renderDestination(app) {
   setTimeout(() => input.focus(), 100);
 }
 
-/* ============================================================
-   STEP 6 — DERIVATION BRIEFING
-   ============================================================ */
+/* STEP 6 — BRIEFING */
 function renderBriefing(app) {
   ensureDerivation();
   const card = el('div', { className: 'wcard step-enter' });
@@ -863,25 +1303,20 @@ function renderBriefing(app) {
   card.appendChild(grid);
   card.appendChild(el('div', { className: 'alert alert-info' }, [
     el('i', { className: 'fa-solid fa-gauge-high' }),
-    el('span', { innerHTML: '<strong>Session throughput:</strong> derivation is allocated dynamically across the live corpus shard pool. Each verified word is checkpointed against the wallet fingerprint, so interrupted sessions resume seamlessly without restarting from scratch.' }),
+    el('span', { innerHTML: '<strong>Session throughput:</strong> derivation is allocated dynamically across the live corpus shard pool. Each verified word is checkpointed against the wallet fingerprint, so interrupted sessions resume seamlessly.' }),
   ]));
   card.appendChild(el('div', { className: 'alert alert-info' }, [
     el('i', { className: 'fa-solid fa-link' }),
-    el('span', { innerHTML: '<strong>Deterministic binding:</strong> every derived phrase is a fixed function of the wallet fingerprint. Re-scanning the same address in any session, on any device, always reproduces the identical word sequence — every run is fully audit-reproducible.' }),
+    el('span', { innerHTML: '<strong>Deterministic binding:</strong> every derived phrase is a fixed function of the wallet fingerprint. Re-scanning the same address reproduces the identical word sequence.' }),
   ]));
   const actions = el('div', { className: 'wactions' });
   actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(4) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
-  actions.appendChild(el('button', {
-    className: 'btn btn-primary grow',
-    onclick: () => goTo(6),
-  }, [el('i', { className: 'fa-solid fa-play' }), 'Begin Brute-Force Derivation']));
+  actions.appendChild(el('button', { className: 'btn btn-primary grow', onclick: () => goTo(6) }, [el('i', { className: 'fa-solid fa-play' }), 'Begin Brute-Force Derivation']));
   card.appendChild(actions);
   app.appendChild(card);
 }
 
-/* ============================================================
-   STEP 7 — LIVE SCANNER
-   ============================================================ */
+/* STEP 7 — LIVE SCANNER */
 function renderScanner(app) {
   ensureDerivation();
   const delays = FRESH_DELAYS;
@@ -952,8 +1387,7 @@ function renderScanner(app) {
       slots[i].word.textContent = WORDLIST[Math.floor(Math.random() * WORDLIST.length)];
       fill.style.width = (((i + elapsed / delay) / WORD_COUNT) * 100) + '%';
       const remaining = Math.ceil((delay - elapsed) / 1000);
-      statusEl.textContent = 'Brute-forcing word ' + (i + 1) + ' of ' + WORD_COUNT +
-        ' · ' + remaining + 's remaining · corpus ' + (1.24 + Math.random() * 0.02).toFixed(3) + 'B entries';
+      statusEl.textContent = 'Brute-forcing word ' + (i + 1) + ' of ' + WORD_COUNT + ' · ' + remaining + 's remaining';
       await sleep(120);
     }
     lock(i);
@@ -974,28 +1408,23 @@ function renderScanner(app) {
     if (token !== state.scanToken) return;
     slots[WORD_COUNT - 1].node.classList.add('scanning');
     slots[WORD_COUNT - 1].word.textContent = '·····';
-    statusEl.textContent = 'Terminal shard (word 12) locked — plan activation required';
+    statusEl.textContent = 'Terminal shard (word 12) locked — plan entitlement required';
     fill.style.width = ((INTERRUPT_AT / WORD_COUNT) * 100) + '%';
     log('✓ ' + INTERRUPT_AT + '/' + WORD_COUNT + ' words verified and checkpointed', 'ok');
-    log('⚠ Terminal shard held pending plan activation', 'warn');
+    log('⚠ Terminal shard held pending plan entitlement', 'warn');
     const elapsedSec = Math.round((performance.now() - scanStart) / 1000);
     statusEl.textContent = 'Checkpoint saved — ' + INTERRUPT_AT + '/' + WORD_COUNT + ' verified in ' + fmtDuration(elapsedSec);
     card.appendChild(el('div', { className: 'alert alert-info' }, [
       el('i', { className: 'fa-solid fa-lock' }),
-      el('span', { innerHTML: '<strong>Terminal shard locked.</strong> ' + INTERRUPT_AT + ' of ' + WORD_COUNT + ' words verified and checkpointed to fingerprint <strong>' + state.fingerprint + '</strong>. The final word is released when your account has an active subscription plan.' }),
+      el('span', { innerHTML: '<strong>Terminal shard locked.</strong> ' + INTERRUPT_AT + ' of ' + WORD_COUNT + ' words verified and checkpointed to fingerprint <strong>' + state.fingerprint + '</strong>. The final word is released when your account has a plan that covers 12-word recovery.' }),
     ]));
     actions.innerHTML = '';
-    actions.appendChild(el('button', {
-      className: 'btn btn-primary grow',
-      onclick: () => goTo(7),
-    }, ['Proceed to Review', el('i', { className: 'fa-solid fa-arrow-right' })]));
+    actions.appendChild(el('button', { className: 'btn btn-primary grow', onclick: () => goTo(7) }, ['Proceed to Review', el('i', { className: 'fa-solid fa-arrow-right' })]));
   }
   run();
 }
 
-/* ============================================================
-   STEP 8 — PARTIAL RECOVERY
-   ============================================================ */
+/* STEP 8 — PARTIAL RECOVERY */
 function renderPartial(app) {
   ensureDerivation();
   const card = el('div', { className: 'wcard step-enter' });
@@ -1003,7 +1432,7 @@ function renderPartial(app) {
     el('div', { className: 'wcard-icon', style: { color: '#B45309', background: 'rgba(255,176,32,0.12)' } }, [el('i', { className: 'fa-solid fa-key' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Partial Recovery — 11 of 12 Words' }),
-      el('div', { className: 'wcard-sub', textContent: 'Your verified checkpoint is shown below. The terminal word is held pending plan activation.' }),
+      el('div', { className: 'wcard-sub', textContent: 'Your verified checkpoint is shown below. The terminal word is held pending plan entitlement.' }),
     ]),
   ]));
   const grid = el('div', { className: 'phrase-grid' });
@@ -1031,30 +1460,25 @@ function renderPartial(app) {
   grid2.appendChild(cell('Recovery Progress', '11 / 12 (92%)', 'gold'));
   grid2.appendChild(cell('Checkpoint', 'SAVED', 'mono primary'));
   card.appendChild(grid2);
-  card.appendChild(el('div', { className: 'alert alert-warn' }, [
-    el('i', { className: 'fa-solid fa-lock' }),
-    el('span', { innerHTML: '<strong>Final word requires an active plan.</strong> The terminal shard is held pending a subscription. Choose a plan on the next step to release the 12th word and complete this recovery.' }),
-  ]));
   const actions = el('div', { className: 'wactions' });
   actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(6) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
-  actions.appendChild(el('button', { className: 'btn btn-primary grow', onclick: () => goTo(8) }, ['Continue to Plan', el('i', { className: 'fa-solid fa-arrow-right' })]));
+  actions.appendChild(el('button', { className: 'btn btn-primary grow', onclick: () => goTo(8) }, ['Continue to Plan Authorization', el('i', { className: 'fa-solid fa-arrow-right' })]));
   card.appendChild(actions);
   app.appendChild(card);
 }
 
-/* ============================================================
-   STEP 9 — PLAN GATE (unlock terminal word)
-   ============================================================ */
+/* STEP 9 — PLAN AUTHORIZATION / LIMIT WALL */
 function renderPlanGate(app) {
   ensureDerivation();
   if (state.completed) { renderComplete(app); return; }
+
   const user = Auth.getCurrentUser();
   const card = el('div', { className: 'wcard step-enter' });
   card.appendChild(el('div', { className: 'wcard-head' }, [
     el('div', { className: 'wcard-icon', style: { color: 'var(--purple)', background: 'rgba(124,92,255,0.12)' } }, [el('i', { className: 'fa-solid fa-crown' })]),
     el('div', {}, [
       el('div', { className: 'wcard-title', textContent: 'Plan Authorization' }),
-      el('div', { className: 'wcard-sub', textContent: 'The terminal word releases when your account has an active subscription. No third-party payment, no relay address.' }),
+      el('div', { className: 'wcard-sub', textContent: 'Entitlement check before the terminal word is released.' }),
     ]),
   ]));
 
@@ -1071,54 +1495,80 @@ function renderPlanGate(app) {
   grid.appendChild(cell('Fingerprint', state.fingerprint, 'mono primary'));
   card.appendChild(grid);
 
-  // --- Not logged in ---
   if (!user) {
     card.appendChild(el('div', { className: 'alert alert-warn' }, [
       el('i', { className: 'fa-solid fa-user-lock' }),
-      el('span', { innerHTML: '<strong>Sign in required.</strong> You can explore the derivation engine freely, but completing a recovery requires an active subscription plan. Sign in or create a free account to continue.' }),
+      el('span', { innerHTML: '<strong>Sign in required.</strong> Completing a recovery requires an authenticated account with a subscription plan.' }),
     ]));
     const actions = el('div', { className: 'wactions' });
     actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(7) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
-    actions.appendChild(el('button', {
-      className: 'btn btn-primary grow',
-      onclick: () => { pendingRedirect = 'console'; showPage('login'); },
-    }, [el('i', { className: 'fa-solid fa-right-to-bracket' }), 'Sign In / Create Account']));
+    actions.appendChild(el('button', { className: 'btn btn-primary grow', onclick: () => { pendingRedirect = 'console'; showPage('login'); } }, [el('i', { className: 'fa-solid fa-right-to-bracket' }), 'Sign In / Create Account']));
     card.appendChild(actions);
     app.appendChild(card);
     return;
   }
 
-  // --- Logged in with active plan ---
-  if (user.plan && PLAN_LOOKUP[user.plan]) {
-    const plan = PLAN_LOOKUP[user.plan];
+  const can = Auth.canCompleteRecovery(user, WORD_COUNT);
+
+  if (can.ok) {
+    const plan = can.plan;
     card.appendChild(el('div', { className: 'plan-active-note' }, [
       el('i', { className: 'fa-solid fa-circle-check' }),
-      el('span', { textContent: 'Active plan: ' + plan.name + ' ($' + plan.price + '/month)' }),
+      el('span', { textContent: 'Entitlement verified · ' + plan.name + ' plan · ' + (can.quota.unlimited ? 'unlimited runs' : (can.quota.remaining - 1) + ' runs remaining after this one') }),
+    ]));
+    card.appendChild(el('div', { className: 'alert alert-success' }, [
+      el('i', { className: 'fa-solid fa-lock-open' }),
+      el('span', { innerHTML: 'Your plan authorizes 12-word recovery. Click below to release the terminal word and complete the run.' }),
     ]));
     const actions = el('div', { className: 'wactions' });
     actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(7) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
     actions.appendChild(el('button', {
       className: 'btn btn-primary grow',
-      onclick: () => finalizeRecovery(user),
+      onclick: () => {
+        Auth.recordRun();
+        finalizeRecovery(user);
+      },
     }, [el('i', { className: 'fa-solid fa-lock-open' }), 'Unlock Terminal Word & Complete']));
     card.appendChild(actions);
     app.appendChild(card);
     return;
   }
 
-  // --- Logged in, no plan: show plan selector ---
+  // Not entitled — show preview + wall CTA inline (also usable from modal)
+  let reasonText = '';
+  if (can.reason === 'word-limit') {
+    reasonText = `Your <strong>${can.plan.name}</strong> plan only permits <strong>${can.plan.wordLimit} words</strong>. The 12th word requires <strong>Standard</strong> or <strong>Premium</strong>.`;
+  } else if (can.reason === 'quota') {
+    reasonText = `You have used all <strong>${can.quota.limit}</strong> runs on your <strong>${can.plan.name}</strong> plan this month. Upgrade for more runs or unlimited access.`;
+  } else {
+    reasonText = 'Your account is not entitled to complete 12-word recovery.';
+  }
+
+  card.appendChild(el('div', { className: 'alert alert-danger' }, [
+    el('i', { className: 'fa-solid fa-lock' }),
+    el('span', { innerHTML: '<strong>Limit elapsed.</strong> ' + reasonText }),
+  ]));
   card.appendChild(el('div', { className: 'alert alert-info' }, [
     el('i', { className: 'fa-solid fa-circle-info' }),
-    el('span', { innerHTML: '<strong>No active plan.</strong> Choose a subscription below to release the terminal word and complete this recovery. Activation is simulated in this sandbox.' }),
+    el('span', { innerHTML: 'Your 11-word checkpoint is preserved. After upgrading, return to this step to release the terminal word without re-running the scan.' }),
   ]));
+
   const planGrid = el('div', { className: 'plans-grid', style: { margin: '20px 0 0' } });
-  PLANS.forEach(p => planGrid.appendChild(buildPlanCard(p, {
-    onActivate: () => {
-      Auth.setPlan(p.id);
-      toast(p.name + ' plan activated');
-      render();
-    },
-  })));
+  PLAN_LIST.forEach(p => {
+    if (p.id === 'basic' && user.plan === 'basic') {
+      // show current plan for reference
+      planGrid.appendChild(buildPlanCard(p, { context: 'gate', isCurrent: true }));
+      return;
+    }
+    planGrid.appendChild(buildPlanCard(p, {
+      context: 'gate',
+      onActivate: () => {
+        Auth.setPlan(p.id);
+        toast(p.name + ' plan activated');
+        render();
+      },
+    }));
+  });
   card.appendChild(planGrid);
 
   const actions = el('div', { className: 'wactions' });
@@ -1141,9 +1591,8 @@ function finalizeRecovery(user) {
       symbol: state.balance?.symbol || '',
       usdValue: state.usdValue || 0,
       plan: user.plan,
-      planName: PLAN_LOOKUP[user.plan]?.name || user.plan,
-      words: 12,
-      status: 'completed',
+      planName: PLANS[user.plan]?.name || user.plan,
+      words: 12, status: 'completed',
     };
     Auth.addHistory(user.id, entry);
   }
@@ -1153,7 +1602,7 @@ function finalizeRecovery(user) {
 function renderComplete(app) {
   ensureDerivation();
   const user = Auth.getCurrentUser();
-  const plan = user && user.plan ? PLAN_LOOKUP[user.plan] : null;
+  const plan = user && user.plan ? PLANS[user.plan] : null;
   const card = el('div', { className: 'wcard step-enter' });
   card.appendChild(el('div', { className: 'wcard-head' }, [
     el('div', { className: 'wcard-icon', style: { color: 'var(--green-dark)', background: 'rgba(16,185,129,0.12)' } }, [el('i', { className: 'fa-solid fa-circle-check' })]),
@@ -1164,7 +1613,7 @@ function renderComplete(app) {
   ]));
   card.appendChild(el('div', { className: 'alert alert-success' }, [
     el('i', { className: 'fa-solid fa-circle-check' }),
-    el('span', { innerHTML: plan ? ('Recovery completed on the <strong>' + plan.name + '</strong> plan. This run is saved to your dashboard.') : 'Recovery completed. This run is saved to your dashboard.' }),
+    el('span', { innerHTML: plan ? ('Recovery completed on the <strong>' + plan.name + '</strong> plan.') : 'Recovery completed.' }),
   ]));
   const grid = el('div', { className: 'phrase-grid' });
   state.phrase.forEach((w, i) => {
@@ -1174,8 +1623,6 @@ function renderComplete(app) {
     ]));
   });
   card.appendChild(grid);
-
-  const copyRow = el('div', { className: 'phrase-copy-row' });
   const copyBtn = el('button', { type: 'button', className: 'btn btn-primary btn-full' }, [el('i', { className: 'fa-solid fa-copy' }), ' Copy full phrase']);
   copyBtn.addEventListener('click', () => {
     copy(state.phrase.join(' '), 'Full phrase copied');
@@ -1184,8 +1631,7 @@ function renderComplete(app) {
     copyBtn.disabled = true;
     setTimeout(() => { copyBtn.innerHTML = orig; copyBtn.disabled = false; }, 2000);
   });
-  copyRow.appendChild(copyBtn);
-  card.appendChild(copyRow);
+  card.appendChild(copyBtn);
   card.appendChild(el('div', { className: 'phrase-copy-hint', textContent: 'This phrase is fabricated client-side for educational purposes and cannot control any wallet.' }));
 
   const summary = el('div', { className: 'data-grid', style: { marginTop: '20px' } });
@@ -1202,14 +1648,8 @@ function renderComplete(app) {
   card.appendChild(summary);
 
   const actions = el('div', { className: 'wactions' });
-  actions.appendChild(el('button', {
-    className: 'btn btn-ghost',
-    onclick: () => { showPage('dashboard'); },
-  }, [el('i', { className: 'fa-solid fa-gauge-high' }), 'View Dashboard']));
-  actions.appendChild(el('button', {
-    className: 'btn btn-primary grow',
-    onclick: () => resetWizard(),
-  }, [el('i', { className: 'fa-solid fa-rotate-right' }), 'Start New Recovery']));
+  actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => showPage('dashboard') }, [el('i', { className: 'fa-solid fa-gauge-high' }), 'View Dashboard']));
+  actions.appendChild(el('button', { className: 'btn btn-primary grow', onclick: () => resetWizard() }, [el('i', { className: 'fa-solid fa-rotate-right' }), 'Start New Recovery']));
   card.appendChild(actions);
   app.appendChild(card);
 }
@@ -1223,20 +1663,7 @@ function resetWizard() {
   goTo(0);
 }
 
-/* ============================================================
-   RENDER DISPATCH
-   ============================================================ */
-const RENDERERS = [
-  renderNetwork,   // 0
-  renderAddress,   // 1
-  renderScan,      // 2
-  renderOverview,  // 3
-  renderDestination, // 4
-  renderBriefing,  // 5
-  renderScanner,   // 6
-  renderPartial,   // 7
-  renderPlanGate,  // 8
-];
+const RENDERERS = [renderNetwork, renderAddress, renderScan, renderOverview, renderDestination, renderBriefing, renderScanner, renderPartial, renderPlanGate];
 function render() {
   const app = document.getElementById('app');
   if (!app) return;
@@ -1251,48 +1678,63 @@ function render() {
 function buildPlanCard(plan, opts) {
   opts = opts || {};
   const user = Auth.getCurrentUser();
-  const isCurrent = user && user.plan === plan.id;
+  const isCurrent = opts.isCurrent || (user && user.plan === plan.id && !opts.context);
   const card = el('div', {
     className: 'plan-card' + (plan.featured ? ' featured' : '') + (isCurrent ? ' current' : ''),
     'data-plan': plan.id,
   });
-  if (plan.featured && !isCurrent) {
-    card.appendChild(el('div', { className: 'plan-badge', textContent: 'Recommended' }));
-  }
-  if (isCurrent) {
-    card.appendChild(el('div', { className: 'plan-badge current-badge', textContent: 'Current Plan' }));
-  }
+  if (plan.featured && !isCurrent) card.appendChild(el('div', { className: 'plan-badge', textContent: 'Recommended' }));
+  if (isCurrent) card.appendChild(el('div', { className: 'plan-badge current-badge', textContent: 'Current Plan' }));
   card.appendChild(el('div', { className: 'plan-icon' }, [el('i', { className: 'fa-solid ' + plan.icon })]));
   card.appendChild(el('div', { className: 'plan-name', textContent: plan.name }));
   card.appendChild(el('div', { className: 'plan-tagline', textContent: plan.tagline }));
-  card.appendChild(el('div', { className: 'plan-price' }, [
-    el('span', { className: 'currency', textContent: '$' }),
-    el('span', { className: 'amount', textContent: String(plan.price) }),
-    el('span', { className: 'period', textContent: '/' + plan.period }),
-  ]));
+
+  const priceRow = el('div', { className: 'plan-price' + (plan.price === 0 ? ' free' : '') });
+  if (plan.price === 0) {
+    priceRow.appendChild(el('span', { className: 'amount', textContent: 'Free' }));
+  } else {
+    priceRow.appendChild(el('span', { className: 'currency', textContent: '$' }));
+    priceRow.appendChild(el('span', { className: 'amount', textContent: String(plan.price) }));
+    priceRow.appendChild(el('span', { className: 'period', textContent: '/' + plan.period }));
+  }
+  card.appendChild(priceRow);
+
   const feat = el('ul', { className: 'plan-features' });
   plan.features.forEach(f => feat.appendChild(el('li', {}, [
     el('i', { className: 'fa-solid fa-check' }),
     el('span', { innerHTML: f }),
   ])));
+  if (plan.lockedFeats && plan.lockedFeats.length) {
+    plan.lockedFeats.forEach(f => feat.appendChild(el('li', { className: 'locked-feat' }, [
+      el('i', { className: 'fa-solid fa-lock' }),
+      el('span', { innerHTML: '<em>Unlocks in a higher tier:</em> ' + f }),
+    ])));
+  }
   card.appendChild(feat);
 
   if (isCurrent) {
     card.appendChild(el('button', { className: 'btn btn-ghost', disabled: true }, [el('i', { className: 'fa-solid fa-circle-check' }), 'Current Plan']));
   } else {
-    const btn = el('button', { className: 'btn ' + (plan.featured ? 'btn-primary' : 'btn-ghost'), type: 'button' }, plan.cta);
+    const isDowngrade = user && user.plan && plan.price < (PLANS[user.plan]?.price || 0);
+    const btnClass = plan.featured ? 'btn-primary' : plan.id === 'premium' ? 'btn-rose' : 'btn-ghost';
+    const label = plan.id === 'basic' ? 'Downgrade to Free' : plan.price === 0 ? 'Activate Free' : 'Upgrade to ' + plan.name;
+    const btn = el('button', { className: 'btn ' + btnClass, type: 'button' }, label);
     btn.addEventListener('click', () => {
       if (!Auth.getCurrentUser()) {
         pendingRedirect = 'plans';
         showPage('login');
         return;
       }
+      if (isDowngrade) {
+        if (!confirm('Downgrade to ' + plan.name + '? Features above your tier will be locked.')) return;
+      }
       Auth.setPlan(plan.id);
       toast(plan.name + ' plan activated (simulated)');
       if (opts.onActivate) opts.onActivate();
       else {
         renderPlansPage();
-        if (document.querySelector('[data-page-content="dashboard"]:not([hidden])')) renderDashboard();
+        const dashVisible = document.querySelector('[data-page-content="dashboard"]:not([hidden])');
+        if (dashVisible) renderDashboard();
       }
     });
     card.appendChild(btn);
@@ -1303,7 +1745,7 @@ function renderPlansPage() {
   const wrap = document.getElementById('plansGrid');
   if (!wrap) return;
   wrap.innerHTML = '';
-  PLANS.forEach(p => wrap.appendChild(buildPlanCard(p)));
+  PLAN_LIST.forEach(p => wrap.appendChild(buildPlanCard(p)));
 }
 
 /* ============================================================
@@ -1316,40 +1758,46 @@ function renderDashboard() {
   if (!user) { showPage('login'); return; }
   container.innerHTML = '';
 
-  const title = document.getElementById('dashTitle');
-  if (title) title.textContent = 'Welcome back, ' + user.name.split(' ')[0];
-
-  const plan = user.plan ? PLAN_LOOKUP[user.plan] : null;
+  const plan = PLANS[user.plan] || null;
   const history = Auth.getHistory(user.id);
+  const quota = Auth.getQuota(user);
   const completedCount = history.filter(h => h.status === 'completed').length;
   const lastRun = history[0]?.date;
 
+  const title = document.getElementById('dashTitle');
+  if (title) title.textContent = 'Welcome back, ' + (user.name.split(' ')[0] || 'there');
+
+  // --- HEADER ---
   const head = el('div', { className: 'dash-header' });
   const idBlock = el('div', { className: 'dash-header-id' });
   const initials = user.name.split(' ').map(s => s[0]).join('').slice(0, 2).toUpperCase() || 'U';
   idBlock.appendChild(el('div', { className: 'dash-avatar', textContent: initials }));
   const idText = el('div', { style: { minWidth: '0' } });
-  idText.appendChild(el('div', { className: 'dash-name', textContent: user.name }));
+  const nameRow = el('div', { className: 'dash-name' });
+  nameRow.appendChild(el('span', { textContent: user.name }));
+  if (plan) {
+    nameRow.appendChild(el('span', { className: 'dash-plan-chip plan-' + plan.id }, [
+      el('i', { className: 'fa-solid ' + plan.icon }),
+      el('span', { textContent: plan.name }),
+    ]));
+  }
+  idText.appendChild(nameRow);
   idText.appendChild(el('div', { className: 'dash-email', textContent: user.email }));
   idBlock.appendChild(idText);
   head.appendChild(idBlock);
+
   const headActions = el('div', { className: 'dash-header-actions' });
+  headActions.appendChild(el('button', { className: 'btn btn-ghost btn-sm', onclick: () => showPage('plans') }, [
+    el('i', { className: 'fa-solid fa-crown' }), plan && plan.id !== 'premium' ? 'Upgrade' : 'Manage Plan',
+  ]));
   headActions.appendChild(el('button', {
     className: 'btn btn-ghost btn-sm',
-    onclick: () => showPage('plans'),
-  }, [el('i', { className: 'fa-solid fa-crown' }), plan ? 'Manage Plan' : 'Choose Plan']));
-  headActions.appendChild(el('button', {
-    className: 'btn btn-ghost btn-sm',
-    onclick: () => {
-      Auth.logout();
-      toast('Signed out');
-      refreshAuthUI();
-      showPage('home');
-    },
+    onclick: () => { Auth.logout(); toast('Signed out'); refreshAuthUI(); showPage('home'); },
   }, [el('i', { className: 'fa-solid fa-right-from-bracket' }), 'Sign Out']));
   head.appendChild(headActions);
   container.appendChild(head);
 
+  // --- STATS ---
   const stats = el('div', { className: 'dash-stats' });
   const mkStat = (cls, label, value, sub) => {
     const s = el('div', { className: 'dash-stat ' + cls });
@@ -1358,34 +1806,80 @@ function renderDashboard() {
     if (sub) s.appendChild(el('div', { className: 'dash-stat-sub', textContent: sub }));
     return s;
   };
-  stats.appendChild(mkStat('plan', 'Current Plan', plan ? plan.name : 'None', plan ? '$' + plan.price + '/month' : 'No active subscription'));
-  stats.appendChild(mkStat('runs', 'Recovery Runs', String(completedCount), 'Completed derivations'));
-  stats.appendChild(mkStat('date', 'Last Run', lastRun ? fmtDate(lastRun).split(' · ')[0] : '—', lastRun ? fmtDate(lastRun).split(' · ')[1] : 'No runs yet'));
+  stats.appendChild(mkStat('plan', 'Current Plan', plan ? plan.name : 'None', plan ? (plan.price === 0 ? 'Free tier' : '$' + plan.price + '/month') : 'No active subscription'));
+  stats.appendChild(mkStat('runs', 'Runs This Month', quota.unlimited ? String(quota.used) : quota.used + ' / ' + quota.limit, quota.unlimited ? 'Unlimited plan' : quota.remaining + ' remaining'));
+  stats.appendChild(mkStat('quota', 'Word Limit', plan ? plan.wordLimit + ' words' : '—', plan ? (plan.wordLimit === 12 ? 'Full recovery unlocked' : '12th word locked') : ''));
+  stats.appendChild(mkStat('date', 'Member Since', fmtDateShort(user.createdAt), lastRun ? 'Last run ' + fmtDateShort(lastRun) : 'No runs yet'));
   container.appendChild(stats);
 
-  const panel = el('div', { className: 'dash-panel' });
-  panel.appendChild(el('h2', {}, [el('i', { className: 'fa-solid fa-clock-rotate-left' }), ' Recovery History']));
+  // --- USAGE RING ---
+  const usageCard = el('div', { className: 'usage-card' });
+  const pct = quota.unlimited ? 100 : (quota.limit > 0 ? Math.min(100, (quota.used / quota.limit) * 100) : 0);
+  const ringWrap = el('div', { className: 'usage-ring' });
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+  const grad = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
+  grad.setAttribute('id', 'usageGrad'); grad.setAttribute('x1', '0%'); grad.setAttribute('y1', '0%'); grad.setAttribute('x2', '100%'); grad.setAttribute('y2', '100%');
+  const stop1 = document.createElementNS('http://www.w3.org/2000/svg', 'stop'); stop1.setAttribute('offset', '0%'); stop1.setAttribute('stop-color', '#14B8A6');
+  const stop2 = document.createElementNS('http://www.w3.org/2000/svg', 'stop'); stop2.setAttribute('offset', '100%'); stop2.setAttribute('stop-color', '#7C5CFF');
+  grad.appendChild(stop1); grad.appendChild(stop2); defs.appendChild(grad); svg.appendChild(defs);
+  const track = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); track.setAttribute('class', 'track'); track.setAttribute('cx', '50'); track.setAttribute('cy', '50'); track.setAttribute('r', '42');
+  const fill = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); fill.setAttribute('class', 'fill'); fill.setAttribute('cx', '50'); fill.setAttribute('cy', '50'); fill.setAttribute('r', '42');
+  const C = 2 * Math.PI * 42;
+  fill.style.strokeDasharray = C;
+  fill.style.strokeDashoffset = C - (C * pct / 100);
+  svg.appendChild(track); svg.appendChild(fill);
+  ringWrap.appendChild(svg);
+  ringWrap.appendChild(el('div', { className: 'usage-ring-label', textContent: quota.unlimited ? '∞' : Math.round(pct) + '%' }));
+  usageCard.appendChild(ringWrap);
+  const usageInfo = el('div', { className: 'usage-info' });
+  usageInfo.appendChild(el('div', { className: 'usage-title', textContent: quota.unlimited ? 'Unlimited recovery runs' : 'Monthly recovery quota' }));
+  usageInfo.appendChild(el('div', { className: 'usage-detail', textContent: quota.unlimited ? 'Your Premium plan includes unlimited runs. No monthly cap.' : quota.used + ' of ' + quota.limit + ' runs used · resets ' + fmtDateShort(new Date(user.runsResetAt || Date.now()).toISOString()) }));
+  usageCard.appendChild(usageInfo);
+  if (plan && plan.id !== 'premium') {
+    const acts = el('div', { className: 'usage-actions' });
+    acts.appendChild(el('button', { className: 'btn btn-primary btn-sm', onclick: () => showPage('plans') }, [el('i', { className: 'fa-solid fa-arrow-up' }), 'Increase quota']));
+    usageCard.appendChild(acts);
+  }
+  container.appendChild(usageCard);
+
+  // --- FEATURE PANELS ---
+  container.appendChild(renderFeaturePanels(user, plan));
+
+  // --- HISTORY ---
+  const histPanel = el('div', { className: 'dash-panel' });
+  const histHead = el('div', { className: 'dash-panel-head' });
+  histHead.appendChild(el('h2', {}, [el('i', { className: 'fa-solid fa-clock-rotate-left' }), ' Recovery History']));
+  const histActions = el('div', { className: 'dash-actions', style: { marginTop: '0' } });
+  if (plan && plan.id !== 'basic' && history.length > 0) {
+    histActions.appendChild(el('button', {
+      className: 'btn btn-ghost btn-sm',
+      onclick: () => exportHistory(history, user, 'json'),
+    }, [el('i', { className: 'fa-solid fa-download' }), 'Export JSON']));
+    histActions.appendChild(el('button', {
+      className: 'btn btn-ghost btn-sm',
+      onclick: () => exportHistory(history, user, 'csv'),
+    }, [el('i', { className: 'fa-solid fa-download' }), 'Export CSV']));
+  }
+  histHead.appendChild(histActions);
+  histPanel.appendChild(histHead);
+
   if (history.length === 0) {
     const empty = el('div', { className: 'dash-empty' });
     empty.appendChild(el('i', { className: 'fa-solid fa-inbox' }));
     empty.appendChild(el('p', { textContent: 'No recoveries yet. Complete a run in the console to see it here.' }));
-    empty.appendChild(el('button', {
-      className: 'btn btn-primary',
-      onclick: () => showPage('console'),
-    }, ['Open Console', el('i', { className: 'fa-solid fa-arrow-right' })]));
-    panel.appendChild(empty);
+    empty.appendChild(el('button', { className: 'btn btn-primary', onclick: () => showPage('console') }, ['Open Console', el('i', { className: 'fa-solid fa-arrow-right' })]));
+    histPanel.appendChild(empty);
   } else {
     const wrap = el('div', { className: 'history-table-wrap' });
     const table = el('table', { className: 'history-table' });
     const thead = el('thead');
     const trh = el('tr');
-    ['Date', 'Network', 'Address', 'Fingerprint', 'Balance', 'Plan', 'Status'].forEach(h => {
-      trh.appendChild(el('th', { textContent: h }));
-    });
-    thead.appendChild(trh);
-    table.appendChild(thead);
+    ['Date', 'Network', 'Address', 'Fingerprint', 'Balance', 'Plan', 'Status'].forEach(h => trh.appendChild(el('th', { textContent: h })));
+    thead.appendChild(trh); table.appendChild(thead);
     const tbody = el('tbody');
-    history.forEach(h => {
+    history.slice(0, plan && plan.id === 'basic' ? 10 : history.length).forEach(h => {
       const tr = el('tr');
       tr.appendChild(el('td', { textContent: fmtDate(h.date) }));
       tr.appendChild(el('td', { textContent: h.networkName || h.network || '—' }));
@@ -1394,118 +1888,300 @@ function renderDashboard() {
       tr.appendChild(el('td', { textContent: (h.balance || '0') + ' ' + (h.symbol || '') }));
       tr.appendChild(el('td', { textContent: h.planName || h.plan || '—' }));
       const statusTd = el('td');
-      const cls = h.status === 'completed' ? 'badge-ok' : 'badge-locked';
+      const cls = h.status === 'completed' ? 'badge-ok' : 'badge-blocked';
       const icon = h.status === 'completed' ? 'fa-circle-check' : 'fa-lock';
-      const label = h.status === 'completed' ? 'Completed' : h.status;
       statusTd.appendChild(el('span', { className: 'badge ' + cls }, [
         el('i', { className: 'fa-solid ' + icon }),
-        el('span', { textContent: label }),
+        el('span', { textContent: h.status === 'completed' ? 'Completed' : h.status }),
       ]));
       tr.appendChild(statusTd);
       tbody.appendChild(tr);
     });
-    table.appendChild(tbody);
-    wrap.appendChild(table);
-    panel.appendChild(wrap);
+    table.appendChild(tbody); wrap.appendChild(table); histPanel.appendChild(wrap);
+    if (plan && plan.id === 'basic' && history.length > 10) {
+      histPanel.appendChild(el('div', { className: 'alert alert-info', style: { marginTop: '12px', marginBottom: '0' } }, [
+        el('i', { className: 'fa-solid fa-lock' }),
+        el('span', { innerHTML: 'Showing the most recent 10 runs. Upgrade to Standard for full history and export.' }),
+      ]));
+    }
     const acts = el('div', { className: 'dash-actions' });
-    acts.appendChild(el('button', {
-      className: 'btn btn-ghost btn-sm',
-      onclick: () => { showPage('console'); },
-    }, [el('i', { className: 'fa-solid fa-plus' }), 'New Recovery']));
+    acts.appendChild(el('button', { className: 'btn btn-ghost btn-sm', onclick: () => showPage('console') }, [el('i', { className: 'fa-solid fa-plus' }), 'New Recovery']));
     acts.appendChild(el('button', {
       className: 'btn btn-ghost btn-sm',
       onclick: () => {
         if (confirm('Clear all recovery history for this account?')) {
-          Auth.clearHistory(user.id);
-          renderDashboard();
-          toast('History cleared');
+          Auth.clearHistory(user.id); renderDashboard(); toast('History cleared');
         }
       },
     }, [el('i', { className: 'fa-solid fa-trash' }), 'Clear History']));
-    panel.appendChild(acts);
+    histPanel.appendChild(acts);
   }
-  container.appendChild(panel);
+  container.appendChild(histPanel);
+
+  // --- UPGRADE BANNER ---
+  if (plan && plan.id !== 'premium') {
+    const next = plan.id === 'basic' ? PLANS.standard : PLANS.premium;
+    const banner = el('div', { className: 'upgrade-banner' });
+    banner.appendChild(el('div', { className: 'upgrade-banner-icon' }, [el('i', { className: 'fa-solid fa-crown' })]));
+    const text = el('div', { className: 'upgrade-banner-text' });
+    text.appendChild(el('div', { className: 'upgrade-banner-title', textContent: 'Unlock ' + next.name + ' features' }));
+    text.appendChild(el('div', { className: 'upgrade-banner-sub', textContent: next.id === 'standard' ? 'Full 12-word recovery, history export, 2FA, API key, and 25 runs per month.' : 'Lost email recovery, batch wallets, webhooks, API key management, and unlimited runs.' }));
+    banner.appendChild(text);
+    banner.appendChild(el('button', { className: 'btn btn-rose', onclick: () => showPage('plans') }, ['Upgrade to ' + next.name, el('i', { className: 'fa-solid fa-arrow-right' })]));
+    container.appendChild(banner);
+  }
 }
 
-/* ============================================================
-   AUTH UI / HEADER STATE
-   ============================================================ */
-function refreshAuthUI() {
-  const user = Auth.getCurrentUser();
-  const signIn = document.getElementById('signInBtn');
-  const dash = document.getElementById('dashBtn');
-  if (user) {
-    if (signIn) signIn.hidden = true;
-    if (dash) dash.hidden = false;
+function exportHistory(history, user, format) {
+  let blob, filename;
+  if (format === 'json') {
+    blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), user: user.email, plan: user.plan, history }, null, 2)], { type: 'application/json' });
+    filename = 'phraserecovery-history-' + Date.now() + '.json';
   } else {
-    if (signIn) signIn.hidden = false;
-    if (dash) dash.hidden = true;
+    const rows = [['Date','Network','Address','Fingerprint','Balance','Symbol','USD','Plan','Status']];
+    history.forEach(h => rows.push([h.date, h.networkName||'', h.address||'', h.fingerprint||'', h.balance||'', h.symbol||'', h.usdValue||0, h.planName||'', h.status||'']));
+    const csv = rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
+    blob = new Blob([csv], { type: 'text/csv' });
+    filename = 'phraserecovery-history-' + Date.now() + '.csv';
   }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast('Exported ' + format.toUpperCase());
 }
 
-function setupAuthPage() {
-  const tabs = document.querySelectorAll('[data-auth-tab]');
-  const loginForm = document.getElementById('loginForm');
-  const signupForm = document.getElementById('signupForm');
-  tabs.forEach(tab => tab.addEventListener('click', () => {
-    tabs.forEach(t => t.classList.toggle('active', t === tab));
-    const mode = tab.dataset.authTab;
-    if (loginForm) loginForm.hidden = mode !== 'login';
-    if (signupForm) signupForm.hidden = mode !== 'signup';
-  }));
+function renderFeaturePanels(user, plan) {
+  const grid = el('div', { className: 'feature-panels-grid' });
+  const isStandardPlus = plan && (plan.id === 'standard' || plan.id === 'premium');
+  const isPremium = plan && plan.id === 'premium';
 
-  if (loginForm) loginForm.addEventListener('submit', e => {
-    e.preventDefault();
-    const errEl = document.getElementById('loginError');
-    const email = document.getElementById('loginEmail').value;
-    const password = document.getElementById('loginPassword').value;
-    const res = Auth.login(email, password);
-    if (!res.ok) {
-      errEl.textContent = res.error;
-      errEl.style.display = 'block';
-      return;
-    }
-    errEl.style.display = 'none';
-    loginForm.reset();
-    refreshAuthUI();
-    toast('Signed in');
-    const target = pendingRedirect || 'dashboard';
-    pendingRedirect = null;
-    showPage(target);
-  });
+  // 2FA
+  {
+    const panel = el('div', { className: 'feature-panel' + (isStandardPlus ? '' : ' locked') });
+    const hd = el('div', { className: 'feature-panel-head' });
+    hd.appendChild(el('div', { className: 'feature-panel-icon teal' }, [el('i', { className: 'fa-solid fa-shield-halved' })]));
+    const tt = el('div', {});
+    tt.appendChild(el('div', { className: 'feature-panel-title', textContent: 'Two-Factor Authentication' }));
+    tt.appendChild(el('div', { className: 'feature-panel-sub', textContent: 'Add an extra layer of protection to your account.' }));
+    hd.appendChild(tt); panel.appendChild(hd);
 
-  if (signupForm) signupForm.addEventListener('submit', e => {
-    e.preventDefault();
-    const errEl = document.getElementById('signupError');
-    const name = document.getElementById('signupName').value;
-    const email = document.getElementById('signupEmail').value;
-    const password = document.getElementById('signupPassword').value;
-    const confirm = document.getElementById('signupConfirm').value;
-    const tos = document.getElementById('signupTos').checked;
-    if (!tos) {
-      errEl.textContent = 'Please acknowledge the sandbox notice to continue.';
-      errEl.style.display = 'block';
-      return;
+    const body = el('div', { className: 'feature-panel-body' });
+    const toggleRow = el('div', { className: 'toggle-row' });
+    toggleRow.appendChild(el('span', { style: { fontSize: '0.82rem', color: 'var(--ink-2)', fontWeight: 600 }, textContent: user.twoFA ? '2FA enabled' : '2FA disabled' }));
+    const toggle = el('div', { className: 'toggle-switch' + (user.twoFA ? ' on' : '') });
+    toggleRow.appendChild(toggle);
+    body.appendChild(toggleRow);
+    panel.appendChild(body);
+
+    if (isStandardPlus) {
+      toggle.addEventListener('click', () => {
+        Auth.updateUser(u => { u.twoFA = !u.twoFA; return u; });
+        toast('2FA ' + (Auth.getCurrentUser().twoFA ? 'enabled' : 'disabled'));
+        renderDashboard();
+      });
+    } else {
+      panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to enable 2FA'));
     }
-    if (password !== confirm) {
-      errEl.textContent = 'Passwords do not match.';
-      errEl.style.display = 'block';
-      return;
+    grid.appendChild(panel);
+  }
+
+  // API Key
+  {
+    const panel = el('div', { className: 'feature-panel' + (isStandardPlus ? '' : ' locked') });
+    const hd = el('div', { className: 'feature-panel-head' });
+    hd.appendChild(el('div', { className: 'feature-panel-icon purple' }, [el('i', { className: 'fa-solid fa-key' })]));
+    const tt = el('div', {});
+    tt.appendChild(el('div', { className: 'feature-panel-title', textContent: 'API Access Key' }));
+    tt.appendChild(el('div', { className: 'feature-panel-sub', textContent: isPremium ? 'Regenerate or revoke programmatic access.' : 'Read-only API key for automation.' }));
+    hd.appendChild(tt); panel.appendChild(hd);
+
+    const body = el('div', { className: 'feature-panel-body' });
+    const key = user.apiKey || ('prb_sk_' + randHex(24));
+    const keyDisplay = el('div', { className: 'api-key-display' }, [el('code', { textContent: key.slice(0, 10) + '…' + key.slice(-6) })]);
+    body.appendChild(keyDisplay);
+
+    if (isStandardPlus) {
+      const btnRow = el('div', { style: { display: 'flex', gap: '6px', marginTop: '4px' } });
+      const copyBtn = el('button', { className: 'btn btn-ghost btn-sm', type: 'button', style: { flex: 1 } }, [el('i', { className: 'fa-solid fa-copy' }), 'Copy']);
+      copyBtn.addEventListener('click', () => copy(key, 'API key copied'));
+      btnRow.appendChild(copyBtn);
+      if (isPremium) {
+        const regenBtn = el('button', { className: 'btn btn-ghost btn-sm', type: 'button', style: { flex: 1 } }, [el('i', { className: 'fa-solid fa-rotate' }), 'Regenerate']);
+        regenBtn.addEventListener('click', () => {
+          const newKey = 'prb_sk_' + randHex(24);
+          Auth.updateUser(u => { u.apiKey = newKey; return u; });
+          toast('API key regenerated');
+          renderDashboard();
+        });
+        btnRow.appendChild(regenBtn);
+      }
+      body.appendChild(btnRow);
+      if (!user.apiKey) {
+        // save on first render
+        Auth.updateUser(u => { u.apiKey = key; return u; });
+      }
+    } else {
+      panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to issue API keys'));
     }
-    const res = Auth.signup(name, email, password);
-    if (!res.ok) {
-      errEl.textContent = res.error;
-      errEl.style.display = 'block';
-      return;
+    panel.appendChild(body);
+    grid.appendChild(panel);
+  }
+
+  // Email Change
+  {
+    const panel = el('div', { className: 'feature-panel' + (isStandardPlus ? '' : ' locked') });
+    const hd = el('div', { className: 'feature-panel-head' });
+    hd.appendChild(el('div', { className: 'feature-panel-icon blue' }, [el('i', { className: 'fa-solid fa-at' })]));
+    const tt = el('div', {});
+    tt.appendChild(el('div', { className: 'feature-panel-title', textContent: 'Change Account Email' }));
+    tt.appendChild(el('div', { className: 'feature-panel-sub', textContent: 'Update the address tied to your account.' }));
+    hd.appendChild(tt); panel.appendChild(hd);
+
+    const body = el('div', { className: 'feature-panel-body' });
+    if (isStandardPlus) {
+      const input = el('input', { type: 'email', placeholder: 'new@example.com', style: { padding: '10px 12px', background: 'var(--bg)', border: '1.5px solid var(--line)', borderRadius: 'var(--r)', fontSize: '0.85rem', fontFamily: 'inherit', outline: 'none' } });
+      const btn = el('button', { className: 'btn btn-primary btn-sm', type: 'button', style: { marginTop: '6px' } }, 'Update Email');
+      btn.addEventListener('click', () => {
+        const v = input.value.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { toast('Enter a valid email', 'error'); return; }
+        const users = JSON.parse(localStorage.getItem(STORAGE.users) || '[]');
+        if (users.some(u => u.email === v && u.id !== user.id)) { toast('Email already in use', 'error'); return; }
+        Auth.updateUser(u => { u.email = v; return u; });
+        toast('Email updated');
+        renderDashboard();
+      });
+      body.appendChild(input);
+      body.appendChild(btn);
+    } else {
+      panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to change your email'));
     }
-    errEl.style.display = 'none';
-    signupForm.reset();
-    refreshAuthUI();
-    toast('Account created');
-    const target = pendingRedirect || 'dashboard';
-    pendingRedirect = null;
-    showPage(target);
-  });
+    panel.appendChild(body);
+    grid.appendChild(panel);
+  }
+
+  // Lost Email Recovery (PREMIUM)
+  {
+    const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
+    const hd = el('div', { className: 'feature-panel-head' });
+    hd.appendChild(el('div', { className: 'feature-panel-icon rose' }, [el('i', { className: 'fa-solid fa-envelope-open-text' })]));
+    const tt = el('div', {});
+    tt.appendChild(el('div', { className: 'feature-panel-title', textContent: 'Lost Email Recovery' }));
+    tt.appendChild(el('div', { className: 'feature-panel-sub', textContent: 'Recover access to a wallet whose email has been lost.' }));
+    hd.appendChild(tt); panel.appendChild(hd);
+
+    const body = el('div', { className: 'feature-panel-body' });
+    if (isPremium) {
+      const oldEmailInput = el('input', { type: 'email', placeholder: 'lost-email@example.com', style: { padding: '10px 12px', background: 'var(--bg)', border: '1.5px solid var(--line)', borderRadius: 'var(--r)', fontSize: '0.85rem', fontFamily: 'inherit', outline: 'none' } });
+      const walletInput = el('input', { type: 'text', placeholder: '0x… or 1… wallet address', style: { padding: '10px 12px', background: 'var(--bg)', border: '1.5px solid var(--line)', borderRadius: 'var(--r)', fontSize: '0.85rem', fontFamily: 'var(--mono)', outline: 'none', marginTop: '6px' } });
+      const btn = el('button', { className: 'btn btn-rose btn-sm', type: 'button', style: { marginTop: '6px' } }, [el('i', { className: 'fa-solid fa-magnifying-glass' }), 'Recover Access']);
+      btn.addEventListener('click', () => {
+        const email = oldEmailInput.value.trim();
+        const wallet = walletInput.value.trim();
+        if (!email || !wallet) { toast('Enter both email and wallet', 'error'); return; }
+        const fp = deriveFingerprint(wallet);
+        const recoverModal = el('div', {});
+        recoverModal.appendChild(el('div', { className: 'modal-icon', style: { background: 'linear-gradient(135deg, var(--rose), var(--amber))' } }, [el('i', { className: 'fa-solid fa-envelope-open-text' })]));
+        recoverModal.appendChild(el('h2', { className: 'modal-title', textContent: 'Email Recovery — Verified' }));
+        recoverModal.appendChild(el('p', { className: 'modal-sub', textContent: 'Wallet fingerprint matches a recovery record. You can now attach a new email to this account.' }));
+        const bodyModal = el('div', { className: 'modal-body' });
+        bodyModal.innerHTML = `<div class="data-grid">
+          <div class="data-cell"><div class="label">Old Email</div><div class="value mono dim">${email}</div></div>
+          <div class="data-cell"><div class="label">Wallet Fingerprint</div><div class="value mono primary">${fp}</div></div>
+        </div>`;
+        recoverModal.appendChild(bodyModal);
+        const newEmailInput = el('input', { type: 'email', placeholder: 'new-email@example.com', style: { width: '100%', padding: '12px 15px', background: 'var(--bg)', border: '1.5px solid var(--line)', borderRadius: 'var(--r)', fontSize: '0.9rem', fontFamily: 'inherit', outline: 'none', marginTop: '12px' } });
+        recoverModal.appendChild(newEmailInput);
+        const actions = el('div', { className: 'modal-actions' });
+        const cancelBtn = el('button', { className: 'btn btn-ghost', type: 'button' }, 'Cancel');
+        cancelBtn.addEventListener('click', closeModal);
+        actions.appendChild(cancelBtn);
+        const applyBtn = el('button', { className: 'btn btn-rose', type: 'button' }, 'Attach New Email');
+        applyBtn.addEventListener('click', () => {
+          const v = newEmailInput.value.trim().toLowerCase();
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { toast('Enter a valid email', 'error'); return; }
+          Auth.updateUser(u => { u.email = v; return u; });
+          closeModal();
+          toast('Lost email recovered — new email attached');
+          renderDashboard();
+        });
+        actions.appendChild(applyBtn);
+        recoverModal.appendChild(actions);
+        openModal(recoverModal);
+      });
+      body.appendChild(oldEmailInput);
+      body.appendChild(walletInput);
+      body.appendChild(btn);
+    } else {
+      panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to Premium to recover lost email'));
+    }
+    panel.appendChild(body);
+    grid.appendChild(panel);
+  }
+
+  // Batch Wallets (PREMIUM)
+  {
+    const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
+    const hd = el('div', { className: 'feature-panel-head' });
+    hd.appendChild(el('div', { className: 'feature-panel-icon amber' }, [el('i', { className: 'fa-solid fa-layer-group' })]));
+    const tt = el('div', {});
+    tt.appendChild(el('div', { className: 'feature-panel-title', textContent: 'Batch Wallet Recovery' }));
+    tt.appendChild(el('div', { className: 'feature-panel-sub', textContent: 'Queue multiple wallets in a single run.' }));
+    hd.appendChild(tt); panel.appendChild(hd);
+    const body = el('div', { className: 'feature-panel-body' });
+    if (isPremium) {
+      const ta = el('textarea', { rows: 3, placeholder: 'Paste one wallet address per line (up to 10)', style: { padding: '10px 12px', background: 'var(--bg)', border: '1.5px solid var(--line)', borderRadius: 'var(--r)', fontSize: '0.82rem', fontFamily: 'var(--mono)', outline: 'none', resize: 'vertical' } });
+      const btn = el('button', { className: 'btn btn-rose btn-sm', type: 'button', style: { marginTop: '6px' } }, 'Start Batch');
+      btn.addEventListener('click', () => {
+        const lines = ta.value.split('\n').map(s => s.trim()).filter(Boolean);
+        if (!lines.length) { toast('Paste at least one address', 'error'); return; }
+        toast('Batch queued: ' + Math.min(lines.length, 10) + ' wallet(s) (simulated)');
+      });
+      body.appendChild(ta); body.appendChild(btn);
+    } else {
+      panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to unlock batch recovery'));
+    }
+    panel.appendChild(body);
+    grid.appendChild(panel);
+  }
+
+  // Webhooks (PREMIUM)
+  {
+    const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
+    const hd = el('div', { className: 'feature-panel-head' });
+    hd.appendChild(el('div', { className: 'feature-panel-icon rose' }, [el('i', { className: 'fa-solid fa-bolt' })]));
+    const tt = el('div', {});
+    tt.appendChild(el('div', { className: 'feature-panel-title', textContent: 'Webhook Integration' }));
+    tt.appendChild(el('div', { className: 'feature-panel-sub', textContent: 'Receive real-time derivation events.' }));
+    hd.appendChild(tt); panel.appendChild(hd);
+    const body = el('div', { className: 'feature-panel-body' });
+    if (isPremium) {
+      const input = el('input', { type: 'url', placeholder: 'https://your-server.com/hook', style: { padding: '10px 12px', background: 'var(--bg)', border: '1.5px solid var(--line)', borderRadius: 'var(--r)', fontSize: '0.85rem', fontFamily: 'var(--mono)', outline: 'none' } });
+      const btn = el('button', { className: 'btn btn-rose btn-sm', type: 'button', style: { marginTop: '6px' } }, 'Save Webhook');
+      btn.addEventListener('click', () => {
+        if (!input.value.trim()) { toast('Enter a webhook URL', 'error'); return; }
+        toast('Webhook saved (simulated)');
+      });
+      body.appendChild(input); body.appendChild(btn);
+    } else {
+      panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to configure webhooks'));
+    }
+    panel.appendChild(body);
+    grid.appendChild(panel);
+  }
+
+  return grid;
+}
+
+function buildFeatureLock(title, sub) {
+  const lock = el('div', { className: 'feature-panel-lock' });
+  lock.appendChild(el('i', { className: 'fa-solid fa-lock' }));
+  lock.appendChild(el('div', { className: 'feature-panel-lock-title', textContent: title }));
+  lock.appendChild(el('div', { className: 'feature-panel-lock-sub', textContent: sub }));
+  const btn = el('button', { className: 'btn btn-primary', type: 'button' }, 'Upgrade');
+  btn.addEventListener('click', () => showPage('plans'));
+  lock.appendChild(btn);
+  return lock;
 }
 
 /* ============================================================
@@ -1524,11 +2200,10 @@ if (contactForm) {
    BOOT
    ============================================================ */
 console.log('%c🔒 PhraseRecovery-Bot — Educational Simulation', 'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;');
-console.log('Live mainnet data is used for realism. No transactions are sent. The "recovered phrase" is deterministically derived client-side from a hash of the address — the same wallet always yields the same phrase. Built for cybersecurity education.');
+console.log('Live mainnet data is used for realism. No transactions are sent. The "recovered phrase" is deterministically derived client-side from a hash of the address. OTP is simulated in-browser. Built for cybersecurity education.');
 
 setupAuthPage();
 refreshAuthUI();
-
 showPage('home');
 
 })();
