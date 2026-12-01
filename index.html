@@ -58,7 +58,10 @@
 <!-- HOME -->
 <div class="page" data-page-content="home">
   <section class="hero">
-    <div class="container">
+    <div class="hero-orb hero-orb-1" aria-hidden="true"></div>
+    <div class="hero-orb hero-orb-2" aria-hidden="true"></div>
+    <div class="hero-orb hero-orb-3" aria-hidden="true"></div>
+    <div class="container" style="position:relative;z-index:1">
       <span class="eyebrow"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Blockchain Recovery Infrastructure</span>
       <h1>Deterministic mnemonic reconstruction for <span class="gradient-text">watch-only wallets</span>.</h1>
       <p>PhraseRecovery-Bot builds audited, multi-chain recovery tooling for security teams, forensic analysts, and infrastructure engineers who need reproducible results.</p>
@@ -70,10 +73,11 @@
         <span class="pill"><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i> Live mainnet RPC</span>
         <span class="pill"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Multi-chain</span>
         <span class="pill"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i> BIP-39 shaped</span>
-        <span class="pill"><i class="fa-solid fa-crown" aria-hidden="true"></i> Simple subscription plans</span>
+        <span class="pill"><i class="fa-solid fa-envelope-circle-check" aria-hidden="true"></i> OTP-protected accounts</span>
       </div>
     </div>
   </section>
+
   <section class="section">
     <div class="container">
       <div class="section-head">
@@ -91,6 +95,7 @@
       </div>
     </div>
   </section>
+
   <section class="section section--alt">
     <div class="container">
       <div class="section-head"><span class="eyebrow eyebrow--purple">By the numbers</span><h2>Trusted by security and forensics teams</h2><p>Real metrics from the PhraseRecovery-Bot production environment.</p></div>
@@ -102,11 +107,12 @@
       </div>
     </div>
   </section>
+
   <section class="section">
     <div class="container">
       <div class="cta-card">
         <h2>Ready to explore the recovery workflow?</h2>
-        <p>Open the console and run a full 9-step derivation against live mainnet data. It's the fastest way to understand what genuine recovery tooling looks like — and where fake operators cut corners.</p>
+        <p>Open the console and run a full 9-step derivation against live mainnet data. Sign in to start a run — your subscription plan controls how many words you can unlock.</p>
         <a class="btn btn-primary btn-lg" data-page="console">Launch Recovery Console <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
       </div>
     </div>
@@ -119,7 +125,7 @@
     <div class="container">
       <span class="eyebrow eyebrow--coral"><i class="fa-solid fa-terminal" aria-hidden="true"></i> Recovery Console</span>
       <h1>Run a live watch-only derivation</h1>
-      <p>Nine auditable stages. Live mainnet data. <strong>Sign in</strong> to start a run — activate a subscription plan to release the terminal word at step 9.</p>
+      <p>Nine auditable stages. Live mainnet data. <strong>Sign in required</strong> — your plan determines how many words you can unlock.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
@@ -144,7 +150,7 @@
     <div class="container">
       <span class="eyebrow eyebrow--purple"><i class="fa-solid fa-crown" aria-hidden="true"></i> Subscription Plans</span>
       <h1>Simple, transparent pricing</h1>
-      <p>Choose a plan to unlock the terminal word and save completed recoveries to your dashboard. No crypto payments — plans activate instantly.</p>
+      <p>Choose a plan to unlock the terminal word, expand your recovery quota, and access advanced dashboard tools. No crypto payments — plans activate instantly.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
@@ -164,7 +170,7 @@
     <div class="container">
       <span class="eyebrow eyebrow--purple"><i class="fa-solid fa-brain" aria-hidden="true"></i> Technology</span>
       <h1>How the derivation engine works</h1>
-      <p>From a public address to a BIP-39-shaped mnemonic in nine auditable stages. Partial recovery unlocks after scanning; the terminal key is released only when your account has an active subscription plan.</p>
+      <p>From a public address to a BIP-39-shaped mnemonic in nine auditable stages. The terminal key is released only when your account has a plan that covers the requested word count.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
@@ -178,8 +184,8 @@
         <div class="tech-step"><span class="tech-step-num">05</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#FF6B5B,#FF9A6B)"><i class="fa-solid fa-inbox"></i></div><h3>Destination Wallet</h3><p>Provide a receiving address you control. Format validation prevents cross-chain mistakes.</p></div>
         <div class="tech-step"><span class="tech-step-num">06</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#FFB020,#FFD166)"><i class="fa-solid fa-brain"></i></div><h3>Derivation Briefing</h3><p>The engine computes the wallet fingerprint via FNV-1a and seeds the mnemonic generator with mulberry32.</p></div>
         <div class="tech-step"><span class="tech-step-num">07</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#0E7C7B,#14B8A6)"><i class="fa-solid fa-dna"></i></div><h3>Live Scanner</h3><p>Each word is brute-forced against the corpus, verified against the checkpoint, and locked on success.</p></div>
-        <div class="tech-step"><span class="tech-step-num">08</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#2F80ED,#56A3FF)"><i class="fa-solid fa-key"></i></div><h3>Partial Recovery</h3><p>Eleven of twelve words are verified and displayed. The terminal slot is held pending plan activation.</p></div>
-        <div class="tech-step"><span class="tech-step-num">09</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#7C5CFF,#A78BFA)"><i class="fa-solid fa-crown"></i></div><h3>Plan Authorization</h3><p>An active subscription plan releases the terminal word, reveals the full 12-word phrase, and saves the run to your dashboard history.</p></div>
+        <div class="tech-step"><span class="tech-step-num">08</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#2F80ED,#56A3FF)"><i class="fa-solid fa-key"></i></div><h3>Partial Recovery</h3><p>Eleven of twelve words are verified and displayed. The terminal slot is held pending plan entitlement.</p></div>
+        <div class="tech-step"><span class="tech-step-num">09</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#7C5CFF,#A78BFA)"><i class="fa-solid fa-crown"></i></div><h3>Plan Authorization</h3><p>An active plan that covers 12 words releases the terminal word. Basic (11-word) plans hit the limit wall here.</p></div>
       </div>
 
       <div class="section-head" style="margin-top:3.5rem;">
@@ -304,34 +310,7 @@ prb scan \
 <span class="cm"># Derive the partial mnemonic for the wallet fingerprint</span>
 prb derive \
   --fingerprint <span class="str">"A3F-82-C7E"</span> \
-  --format bip39-shaped
-
-<span class="cm"># Request terminal-word release (requires active plan)</span>
-prb derive --release --session sess_5d1c
-
-<span class="cm"># Resume from a checkpoint after a network interruption</span>
-prb derive --resume --checkpoint ck_8f2a</pre>
-      </div>
-      <div class="code-block">
-        <span class="code-label">JavaScript</span>
-        <pre><span class="kw">import</span> { PhraseRecovery } <span class="kw">from</span> <span class="str">'@phraserecovery/sdk'</span>;
-
-<span class="kw">const</span> client = <span class="kw">new</span> <span class="fn">PhraseRecovery</span>({ apiKey: process.env.PRB_API_KEY });
-
-<span class="cm">// Scan a watch-only address on Ethereum</span>
-<span class="kw">const</span> account = <span class="kw">await</span> client.wallets.<span class="fn">scan</span>({
-  network: <span class="str">'ethereum'</span>,
-  address: <span class="str">'0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'</span>,
-});
-
-console.<span class="fn">log</span>(account.balance);       <span class="cm">// live on-chain balance</span>
-console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// deterministic wallet fingerprint</span>
-
-<span class="cm">// Derive the partial mnemonic (BIP-39 shaped, educational output)</span>
-<span class="kw">const</span> partial = <span class="kw">await</span> client.derive.<span class="fn">phrase</span>(account.fingerprint);
-
-<span class="cm">// Release the terminal word (requires active subscription on the account)</span>
-<span class="kw">const</span> complete = <span class="kw">await</span> client.derive.<span class="fn">release</span>(partial.sessionId);</pre>
+  --format bip39-shaped</pre>
       </div>
       <div class="alert alert-info">
         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
@@ -376,65 +355,112 @@ console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// 
   </section>
 </div>
 
-<!-- LOGIN -->
+<!-- LOGIN + OTP -->
 <div class="page auth-page" data-page-content="login" hidden>
   <div class="container">
     <div class="auth-card">
       <div class="auth-head">
         <div class="auth-icon"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></div>
-        <h1>Welcome to PhraseRecovery-Bot</h1>
-        <p>Sign in to start a recovery — or create a free account.</p>
-      </div>
-      <div class="auth-tabs" role="tablist">
-        <button class="auth-tab active" data-auth-tab="login" type="button">Sign In</button>
-        <button class="auth-tab" data-auth-tab="signup" type="button">Create Account</button>
+        <h1 id="authHeadTitle">Welcome to PhraseRecovery-Bot</h1>
+        <p id="authHeadSub">Sign in to start a recovery — or create a free account.</p>
       </div>
 
-      <form id="loginForm" class="auth-form" novalidate>
-        <div class="field">
-          <label for="loginEmail">Email</label>
-          <input id="loginEmail" type="email" required autocomplete="email" placeholder="you@example.com">
+      <!-- AUTH FORMS -->
+      <div id="authForms">
+        <div class="auth-tabs" role="tablist">
+          <button class="auth-tab active" data-auth-tab="login" type="button">Sign In</button>
+          <button class="auth-tab" data-auth-tab="signup" type="button">Create Account</button>
         </div>
-        <div class="field">
-          <label for="loginPassword">Password</label>
-          <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="••••••••">
-        </div>
-        <span class="field-error" id="loginError" style="display:none;"></span>
-        <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:8px;">
-          <i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Sign In
-        </button>
-      </form>
 
-      <form id="signupForm" class="auth-form" novalidate hidden>
-        <div class="field">
-          <label for="signupName">Full Name</label>
-          <input id="signupName" type="text" required autocomplete="name" placeholder="Jane Doe">
-        </div>
-        <div class="field">
-          <label for="signupEmail">Email</label>
-          <input id="signupEmail" type="email" required autocomplete="email" placeholder="you@example.com">
-        </div>
-        <div class="field">
-          <label for="signupPassword">Password</label>
-          <input id="signupPassword" type="password" required autocomplete="new-password" minlength="8" placeholder="At least 8 characters">
-        </div>
-        <div class="field">
-          <label for="signupConfirm">Confirm Password</label>
-          <input id="signupConfirm" type="password" required autocomplete="new-password" placeholder="Re-enter password">
-        </div>
-        <label class="auth-check">
-          <input type="checkbox" id="signupTos">
-          <span>I understand this is an <strong>educational sandbox</strong> — no real funds move, and I should not use real credentials.</span>
-        </label>
-        <span class="field-error" id="signupError" style="display:none;"></span>
-        <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:8px;">
-          <i class="fa-solid fa-user-plus" aria-hidden="true"></i> Create Account
-        </button>
-      </form>
+        <form id="loginForm" class="auth-form" novalidate>
+          <div class="field">
+            <label for="loginEmail">Email</label>
+            <input id="loginEmail" type="email" required autocomplete="email" placeholder="you@example.com">
+          </div>
+          <div class="field">
+            <label for="loginPassword">Password</label>
+            <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="••••••••">
+          </div>
+          <span class="field-error" id="loginError" style="display:none;"></span>
+          <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:8px;">
+            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send Verification Code
+          </button>
+        </form>
 
-      <div class="auth-foot">
-        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-        <span>Demo accounts are stored locally in your browser (localStorage). Do not reuse real passwords.</span>
+        <form id="signupForm" class="auth-form" novalidate hidden>
+          <div class="field">
+            <label for="signupName">Full Name</label>
+            <input id="signupName" type="text" required autocomplete="name" placeholder="Jane Doe">
+          </div>
+          <div class="field">
+            <label for="signupEmail">Email</label>
+            <input id="signupEmail" type="email" required autocomplete="email" placeholder="you@example.com">
+          </div>
+          <div class="field">
+            <label for="signupPassword">Password</label>
+            <input id="signupPassword" type="password" required autocomplete="new-password" minlength="8" placeholder="At least 8 characters">
+          </div>
+          <div class="field">
+            <label for="signupConfirm">Confirm Password</label>
+            <input id="signupConfirm" type="password" required autocomplete="new-password" placeholder="Re-enter password">
+          </div>
+          <label class="auth-check">
+            <input type="checkbox" id="signupTos">
+            <span>I understand this is an <strong>educational sandbox</strong> — no real funds move, and I should not use real credentials.</span>
+          </label>
+          <span class="field-error" id="signupError" style="display:none;"></span>
+          <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:8px;">
+            <i class="fa-solid fa-user-plus" aria-hidden="true"></i> Create Account &amp; Send Code
+          </button>
+        </form>
+
+        <div class="auth-foot">
+          <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+          <span>Demo accounts are stored locally in your browser (localStorage). Do not reuse real passwords. New accounts receive the <strong>Free Basic</strong> plan automatically.</span>
+        </div>
+      </div>
+
+      <!-- OTP SCREEN -->
+      <div id="authOtp" hidden>
+        <div class="otp-screen">
+          <div class="otp-icon-wrap"><i class="fa-solid fa-envelope-circle-check" aria-hidden="true"></i></div>
+          <h2 class="otp-title">Verify your email</h2>
+          <p class="otp-subtitle">We sent a 6-digit verification code to</p>
+          <p class="otp-email" id="otpEmail">you@example.com</p>
+
+          <div class="otp-inbox">
+            <div class="otp-inbox-head">
+              <span class="otp-inbox-tag"><i class="fa-solid fa-flask"></i> SANDBOX · Email preview</span>
+              <span class="otp-inbox-timer" id="otpInboxTimer">Expires in 5:00</span>
+            </div>
+            <div class="otp-inbox-hint">In production this code arrives in your inbox. In this educational sandbox, it is displayed here.</div>
+            <div class="otp-inbox-code" id="otpInboxCode">••••••</div>
+          </div>
+
+          <div class="otp-inputs" id="otpInputs">
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-input" autocomplete="one-time-code" aria-label="Digit 1">
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-input" aria-label="Digit 2">
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-input" aria-label="Digit 3">
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-input" aria-label="Digit 4">
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-input" aria-label="Digit 5">
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-input" aria-label="Digit 6">
+          </div>
+
+          <div class="otp-error" id="otpError" hidden></div>
+
+          <button type="button" class="btn btn-primary btn-full btn-lg" id="otpSubmitBtn">
+            <i class="fa-solid fa-circle-check"></i> Verify &amp; Continue
+          </button>
+
+          <div class="otp-resend-row">
+            <span>Didn't receive the code?</span>
+            <button type="button" class="otp-resend" id="otpResendBtn" disabled>Resend in 60s</button>
+          </div>
+
+          <button type="button" class="btn btn-ghost btn-full otp-back" id="otpBackBtn">
+            <i class="fa-solid fa-arrow-left"></i> Back
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -446,7 +472,7 @@ console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// 
     <div class="container">
       <span class="eyebrow"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i> User Dashboard</span>
       <h1 id="dashTitle">Welcome back</h1>
-      <p>Your account, subscription plan, and recovery history.</p>
+      <p>Your account, subscription plan, usage, and recovery history.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
@@ -468,7 +494,7 @@ console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// 
       </div>
       <div><h4>Product</h4><ul class="footer-links"><li><a data-page="console">Recovery Console</a></li><li><a data-page="plans">Plans</a></li><li><a data-page="technology">Derivation Engine</a></li><li><a data-page="developers">API &amp; SDK</a></li><li><a data-page="security">Security Model</a></li></ul></div>
       <div><h4>Company</h4><ul class="footer-links"><li><a data-page="home">Home</a></li><li><a data-page="security">Trust &amp; Safety</a></li><li><a data-page="developers">Documentation</a></li><li><a data-page="contact">Contact</a></li></ul></div>
-      <div><h4>Legal</h4><ul class="footer-links"><li><a>Terms of Service</a></li><li><a>Privacy Policy</a></li><li><a>Compliance</a></li><li><a>Responsible Disclosure</a></li></ul></div>
+      <div><h4>Legal</h4><ul class="footer-links"><li><a data-legal="terms">Terms of Service</a></li><li><a data-legal="privacy">Privacy Policy</a></li><li><a data-legal="compliance">Compliance</a></li><li><a data-legal="disclosure">Responsible Disclosure</a></li></ul></div>
     </div>
     <div class="footer-safety" role="note" aria-label="Safety notice">
       <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
@@ -476,12 +502,18 @@ console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// 
     </div>
     <div class="footer-bottom">
       <span>© 2025 PhraseRecovery-Bot — Educational simulation. No real funds are transferred.</span>
-      <div class="legal"><a>Terms</a><a>Privacy</a><a>Security</a></div>
+      <div class="legal"><a data-legal="terms">Terms</a><a data-legal="privacy">Privacy</a><a data-legal="disclosure">Security</a></div>
     </div>
   </div>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- MODAL SYSTEM -->
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-backdrop" data-modal-close></div>
+  <div class="modal-card" id="modalCard" role="document"></div>
+</div>
 
 <script src="app.js"></script>
 </body>
