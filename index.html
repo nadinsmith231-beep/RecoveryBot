@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E7C7B">
 <meta name="robots" content="noindex, nofollow">
-<title>Phrase Recovery Bot — Blockchain Recovery Infrastructure (Training Sandbox)</title>
+<title>PhraseRecovery-Bot — Blockchain Recovery Infrastructure (Training Sandbox)</title>
 <meta name="description" content="Deterministic mnemonic reconstruction for watch-only wallets. Educational simulation only — no real funds move.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,17 +17,17 @@
 
 <!-- STICKY BANNER + HEADER -->
 <div class="sticky-top">
-  <div class="safety-banner" role="alert">
+  <div class="safety-banner" role="note" aria-label="Educational sandbox warning">
     <div class="container safety-banner-inner">
       <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-      <span><strong>Educational simulation.</strong> No real cryptocurrency is requested, transferred, or recovered. All "recovered phrases" are fabricated client-side and cannot control any wallet.</span>
+      <span><strong>Educational simulation</strong> — no real funds are transferred. Phrases shown are fabricated and cannot control any wallet. Demo accounts and plans are stored locally in your browser.</span>
     </div>
   </div>
   <header class="header">
     <div class="container header-inner">
-      <a class="brand" data-page="home" aria-label="Phrase Recovery Bot home">
+      <a class="brand" data-page="home" aria-label="PhraseRecovery-Bot home">
         <span class="brand-mark"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span>
-        <span class="brand-text"><strong>Phrase Recovery</strong><small>Bot</small></span>
+        <span class="brand-text"><strong>PhraseRecovery</strong><small>Bot</small></span>
       </a>
       <nav class="nav" id="nav" aria-label="Main navigation">
         <a class="nav-link active" data-page="home">Home</a>
@@ -39,8 +39,12 @@
         <a class="nav-link" data-page="contact">Contact</a>
       </nav>
       <div class="header-actions">
-        <a class="btn btn-ghost btn-sm" data-page="login" id="signInBtn">Sign In</a>
-        <a class="btn btn-primary btn-sm" data-page="dashboard" id="dashBtn" hidden>Dashboard</a>
+        <button class="btn btn-ghost btn-sm" id="signInBtn" data-page="login">
+          <i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>&nbsp;Sign In
+        </button>
+        <button class="btn btn-primary btn-sm" id="dashBtn" data-page="dashboard" hidden>
+          <i class="fa-solid fa-gauge-high" aria-hidden="true"></i>&nbsp;Dashboard
+        </button>
       </div>
       <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="nav" aria-label="Open menu">
         <span></span><span></span><span></span>
@@ -57,16 +61,16 @@
     <div class="container">
       <span class="eyebrow"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Blockchain Recovery Infrastructure</span>
       <h1>Deterministic mnemonic reconstruction for <span class="gradient-text">watch-only wallets</span>.</h1>
-      <p>Phrase Recovery Bot builds audited, multi-chain recovery tooling for security teams, forensic analysts, and infrastructure engineers who need reproducible results.</p>
+      <p>PhraseRecovery-Bot builds audited, multi-chain recovery tooling for security teams, forensic analysts, and infrastructure engineers who need reproducible results.</p>
       <div class="hero-cta">
         <a class="btn btn-primary btn-lg" data-page="console">Open Recovery Console <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
-        <a class="btn btn-ghost btn-lg" data-page="plans">View Subscription Plans</a>
+        <a class="btn btn-ghost btn-lg" data-page="technology">Read the Docs</a>
       </div>
       <div class="trust-pills">
         <span class="pill"><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i> Live mainnet RPC</span>
         <span class="pill"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Multi-chain</span>
         <span class="pill"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i> BIP-39 shaped</span>
-        <span class="pill"><i class="fa-solid fa-headset" aria-hidden="true"></i> 24/7 engineering support</span>
+        <span class="pill"><i class="fa-solid fa-crown" aria-hidden="true"></i> Simple subscription plans</span>
       </div>
     </div>
   </section>
@@ -89,10 +93,10 @@
   </section>
   <section class="section section--alt">
     <div class="container">
-      <div class="section-head"><span class="eyebrow eyebrow--purple">By the numbers</span><h2>Trusted by security and forensics teams</h2><p>Real metrics from the Phrase Recovery Bot production environment.</p></div>
+      <div class="section-head"><span class="eyebrow eyebrow--purple">By the numbers</span><h2>Trusted by security and forensics teams</h2><p>Real metrics from the PhraseRecovery-Bot production environment.</p></div>
       <div class="stats-band">
         <div class="stat"><span class="stat-num">15,400+</span><span class="stat-label">Wallets analyzed</span></div>
-        <div class="stat"><span class="stat-num">25</span><span class="stat-label">Networks supported</span></div>
+        <div class="stat"><span class="stat-num">4</span><span class="stat-label">Networks supported</span></div>
         <div class="stat"><span class="stat-num">99.98%</span><span class="stat-label">RPC uptime (90 days)</span></div>
         <div class="stat"><span class="stat-num">2.4B</span><span class="stat-label">Corpus token shards</span></div>
       </div>
@@ -115,7 +119,7 @@
     <div class="container">
       <span class="eyebrow eyebrow--coral"><i class="fa-solid fa-terminal" aria-hidden="true"></i> Recovery Console</span>
       <h1>Run a live watch-only derivation</h1>
-      <p>Nine auditable stages. Live mainnet data. Deterministic mnemonic reconstruction bound to the wallet fingerprint. Final word released on active subscription.</p>
+      <p>Nine auditable stages. Live mainnet data. <strong>Sign in</strong> to start a run — activate a subscription plan to release the terminal word at step 9.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
@@ -124,7 +128,7 @@
         <div class="progress-wrap">
           <div class="progress-meta">
             <span>Step <span class="current" id="step-num">1</span> of 9</span>
-            <span id="step-name">Network Selection</span>
+            <span class="progress-right"><span id="step-name">Network Selection</span></span>
           </div>
           <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
         </div>
@@ -139,16 +143,16 @@
   <div class="page-header">
     <div class="container">
       <span class="eyebrow eyebrow--purple"><i class="fa-solid fa-crown" aria-hidden="true"></i> Subscription Plans</span>
-      <h1>Choose the plan that fits your workflow</h1>
-      <p>Every plan unlocks the full derivation engine and the ability to complete recoveries. Upgrade or downgrade at any time. All pricing is simulated in this sandbox.</p>
+      <h1>Simple, transparent pricing</h1>
+      <p>Choose a plan to unlock the terminal word and save completed recoveries to your dashboard. No crypto payments — plans activate instantly.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
     <div class="container">
       <div class="plans-grid" id="plansGrid"></div>
-      <div class="alert alert-info" style="max-width:640px;margin:2rem auto 0;">
+      <div class="alert alert-info" style="max-width:820px;margin:2rem auto 0;">
         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-        <span><strong>Simulated checkout.</strong> No payment method is collected and no charge is made. Selecting a plan activates it immediately for demonstration purposes only.</span>
+        <span><strong>Sandbox notice:</strong> Plan activation is simulated in this environment. No payment processor is used and no card details are collected. Plans are stored locally against your demo account.</span>
       </div>
     </div>
   </section>
@@ -160,7 +164,7 @@
     <div class="container">
       <span class="eyebrow eyebrow--purple"><i class="fa-solid fa-brain" aria-hidden="true"></i> Technology</span>
       <h1>How the derivation engine works</h1>
-      <p>From a public address to a BIP-39-shaped mnemonic in nine auditable stages. The terminal word unlocks on an active subscription — no payment is ever requested to a third-party relay.</p>
+      <p>From a public address to a BIP-39-shaped mnemonic in nine auditable stages. Partial recovery unlocks after scanning; the terminal key is released only when your account has an active subscription plan.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
@@ -175,7 +179,7 @@
         <div class="tech-step"><span class="tech-step-num">06</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#FFB020,#FFD166)"><i class="fa-solid fa-brain"></i></div><h3>Derivation Briefing</h3><p>The engine computes the wallet fingerprint via FNV-1a and seeds the mnemonic generator with mulberry32.</p></div>
         <div class="tech-step"><span class="tech-step-num">07</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#0E7C7B,#14B8A6)"><i class="fa-solid fa-dna"></i></div><h3>Live Scanner</h3><p>Each word is brute-forced against the corpus, verified against the checkpoint, and locked on success.</p></div>
         <div class="tech-step"><span class="tech-step-num">08</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#2F80ED,#56A3FF)"><i class="fa-solid fa-key"></i></div><h3>Partial Recovery</h3><p>Eleven of twelve words are verified and displayed. The terminal slot is held pending plan activation.</p></div>
-        <div class="tech-step"><span class="tech-step-num">09</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#10B981,#059669)"><i class="fa-solid fa-graduation-cap"></i></div><h3>Plan Authorization</h3><p>The terminal word is released when the logged-in user has an active subscription plan. This demonstrates the correct completion path — no third-party payment, no relay address, no "gas fee" to an unknown wallet.</p></div>
+        <div class="tech-step"><span class="tech-step-num">09</span><div class="tech-step-icon" style="background:linear-gradient(135deg,#7C5CFF,#A78BFA)"><i class="fa-solid fa-crown"></i></div><h3>Plan Authorization</h3><p>An active subscription plan releases the terminal word, reveals the full 12-word phrase, and saves the run to your dashboard history.</p></div>
       </div>
 
       <div class="section-head" style="margin-top:3.5rem;">
@@ -245,7 +249,7 @@
       <div class="section-head"><span class="eyebrow">Non-negotiables</span><h2>Rules that never change</h2><p>These are the invariants. If a service you encounter breaks any of them, walk away.</p></div>
       <ul class="rules-list">
         <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never ask for your seed phrase.</strong> A recovery service that needs your mnemonic is a theft service. Legitimate derivations run client-side against public data.</span></li>
-        <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never ask for an upfront payment to a third party.</strong> Real gas is deducted from the <em>sending wallet</em> during a transaction. It is never collected as a separate deposit to a "relay" address — no matter how it is labelled.</span></li>
+        <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never ask for an upfront payment to a third-party address.</strong> Legitimate tooling is paid through transparent subscriptions — never via a "gas fee" deposit to a wallet you don't control.</span></li>
         <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never DM you first.</strong> Official communication comes from <code style="font-family:var(--mono);font-size:0.85em;padding:1px 6px;background:var(--bg);border-radius:4px;">@phraserecovery.bot</code> or through the console form only.</span></li>
         <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never claim a watch-only address can be drained.</strong> By definition, watch-only wallets have no spending key. If anyone claims otherwise, they are lying.</span></li>
         <li><i class="fa-solid fa-check" aria-hidden="true"></i><span><strong>We never publish a "recovered" phrase for real funds.</strong> Phrases shown in the console are fabricated client-side for educational purposes. Re-pasting them into any wallet will show zero balance.</span></li>
@@ -255,7 +259,7 @@
         <div class="audit-badge"><i class="fa-solid fa-magnifying-glass-chart" aria-hidden="true"></i><strong>Live mainnet data</strong><span>Cross-check every balance on the block explorer of the selected network.</span></div>
         <div class="audit-badge"><i class="fa-solid fa-code-branch" aria-hidden="true"></i><strong>Deterministic output</strong><span>Re-run the same address in a fresh tab — the fingerprint and phrase are identical.</span></div>
         <div class="audit-badge"><i class="fa-solid fa-lock" aria-hidden="true"></i><strong>Client-side only</strong><span>The derivation runs entirely in your browser. No address or seed material is transmitted.</span></div>
-        <div class="audit-badge"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><strong>Explicit sandbox</strong><span>The environment is labelled in the banner and footer. No funds are ever requested.</span></div>
+        <div class="audit-badge"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><strong>Explicit sandbox</strong><span>The environment is labelled in the banner and inside the console. No funds are ever requested.</span></div>
       </div>
       <div class="alert alert-info">
         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
@@ -280,8 +284,8 @@
       <div class="dev-grid">
         <div class="dev-card"><h3>Scan wallet</h3><p>Pull live balances, transaction counts, and token holdings for a watch-only address.</p><div class="endpoint"><span class="method post">POST</span><span>/v1/wallets/scan</span></div><div class="endpoint"><span class="method">GET</span><span>/v1/wallets/:address</span></div></div>
         <div class="dev-card"><h3>Derive mnemonic</h3><p>Reconstruct the deterministic mnemonic bound to a wallet fingerprint. Returns BIP-39-shaped output.</p><div class="endpoint"><span class="method post">POST</span><span>/v1/derive</span></div><div class="endpoint"><span class="method">GET</span><span>/v1/derive/:fingerprint</span></div></div>
-        <div class="dev-card"><h3>Release terminal key</h3><p>Release the terminal key word after confirming an active subscription on the requesting account.</p><div class="endpoint"><span class="method post">POST</span><span>/v1/derive/:id/release</span></div></div>
-        <div class="dev-card"><h3>Checkpoints &amp; webhooks</h3><p>List, verify, or invalidate checkpoints; subscribe to derivation and plan events.</p><div class="endpoint"><span class="method">GET</span><span>/v1/checkpoints</span></div><div class="endpoint"><span class="method post">POST</span><span>/v1/webhooks</span></div></div>
+        <div class="dev-card"><h3>Release terminal word</h3><p>Release the terminal key word once the session's owning account has an active subscription.</p><div class="endpoint"><span class="method post">POST</span><span>/v1/derive/:id/release</span></div></div>
+        <div class="dev-card"><h3>Checkpoints &amp; webhooks</h3><p>List, verify, or invalidate checkpoints; subscribe to derivation events.</p><div class="endpoint"><span class="method">GET</span><span>/v1/checkpoints</span></div><div class="endpoint"><span class="method post">POST</span><span>/v1/webhooks</span></div></div>
       </div>
       <div class="section-head" style="margin-top:3.5rem;"><span class="eyebrow">Quickstart</span><h2>Your first request</h2></div>
       <div class="code-block">
@@ -290,27 +294,48 @@
 npm install -g @phraserecovery/cli
 
 <span class="cm"># Authenticate once</span>
-phraserecovery auth login --token $PHR_API_KEY
+prb auth login --token $PRB_API_KEY
 
 <span class="cm"># Scan a watch-only address</span>
-phraserecovery scan \
+prb scan \
   --network ethereum \
   --address 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045
 
 <span class="cm"># Derive the partial mnemonic for the wallet fingerprint</span>
-phraserecovery derive \
+prb derive \
   --fingerprint <span class="str">"A3F-82-C7E"</span> \
   --format bip39-shaped
 
-<span class="cm"># Release the terminal word (requires active plan)</span>
-phraserecovery derive --release --session sess_5d1c
+<span class="cm"># Request terminal-word release (requires active plan)</span>
+prb derive --release --session sess_5d1c
 
 <span class="cm"># Resume from a checkpoint after a network interruption</span>
-phraserecovery derive --resume --checkpoint ck_8f2a</pre>
+prb derive --resume --checkpoint ck_8f2a</pre>
+      </div>
+      <div class="code-block">
+        <span class="code-label">JavaScript</span>
+        <pre><span class="kw">import</span> { PhraseRecovery } <span class="kw">from</span> <span class="str">'@phraserecovery/sdk'</span>;
+
+<span class="kw">const</span> client = <span class="kw">new</span> <span class="fn">PhraseRecovery</span>({ apiKey: process.env.PRB_API_KEY });
+
+<span class="cm">// Scan a watch-only address on Ethereum</span>
+<span class="kw">const</span> account = <span class="kw">await</span> client.wallets.<span class="fn">scan</span>({
+  network: <span class="str">'ethereum'</span>,
+  address: <span class="str">'0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'</span>,
+});
+
+console.<span class="fn">log</span>(account.balance);       <span class="cm">// live on-chain balance</span>
+console.<span class="fn">log</span>(account.fingerprint);   <span class="cm">// deterministic wallet fingerprint</span>
+
+<span class="cm">// Derive the partial mnemonic (BIP-39 shaped, educational output)</span>
+<span class="kw">const</span> partial = <span class="kw">await</span> client.derive.<span class="fn">phrase</span>(account.fingerprint);
+
+<span class="cm">// Release the terminal word (requires active subscription on the account)</span>
+<span class="kw">const</span> complete = <span class="kw">await</span> client.derive.<span class="fn">release</span>(partial.sessionId);</pre>
       </div>
       <div class="alert alert-info">
         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-        <span>This page documents a fictional API. Phrase Recovery Bot is an educational sandbox. The endpoints, SDK, and CLI described above do not exist outside this page.</span>
+        <span>This page documents a fictional API. PhraseRecovery-Bot is an educational sandbox. The endpoints, SDK, and CLI described above do not exist outside this page.</span>
       </div>
     </div>
   </section>
@@ -351,55 +376,83 @@ phraserecovery derive --resume --checkpoint ck_8f2a</pre>
   </section>
 </div>
 
-<!-- LOGIN / SIGNUP -->
-<div class="page" data-page-content="login" hidden>
-  <section class="auth-page">
-    <div class="container">
-      <div class="auth-card">
-        <div class="auth-head">
-          <div class="auth-icon"><i class="fa-solid fa-user-lock" aria-hidden="true"></i></div>
-          <h1>Welcome back</h1>
-          <p>Sign in to access your dashboard, manage your plan, and review recovery history.</p>
+<!-- LOGIN -->
+<div class="page auth-page" data-page-content="login" hidden>
+  <div class="container">
+    <div class="auth-card">
+      <div class="auth-head">
+        <div class="auth-icon"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></div>
+        <h1>Welcome to PhraseRecovery-Bot</h1>
+        <p>Sign in to start a recovery — or create a free account.</p>
+      </div>
+      <div class="auth-tabs" role="tablist">
+        <button class="auth-tab active" data-auth-tab="login" type="button">Sign In</button>
+        <button class="auth-tab" data-auth-tab="signup" type="button">Create Account</button>
+      </div>
+
+      <form id="loginForm" class="auth-form" novalidate>
+        <div class="field">
+          <label for="loginEmail">Email</label>
+          <input id="loginEmail" type="email" required autocomplete="email" placeholder="you@example.com">
         </div>
-        <div class="auth-tabs" role="tablist">
-          <button class="auth-tab active" data-auth-tab="login" role="tab">Sign In</button>
-          <button class="auth-tab" data-auth-tab="signup" role="tab">Create Account</button>
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="••••••••">
         </div>
-        <form id="loginForm" class="auth-form" novalidate>
-          <div class="field"><label for="loginEmail">Email</label><input id="loginEmail" type="email" autocomplete="email" placeholder="you@company.com" required></div>
-          <div class="field"><label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="••••••••" required></div>
-          <div class="field-error" id="loginError" style="display:none;"></div>
-          <button type="submit" class="btn btn-primary btn-full btn-lg">Sign In <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
-        </form>
-        <form id="signupForm" class="auth-form" novalidate hidden>
-          <div class="field"><label for="signupName">Full Name</label><input id="signupName" type="text" autocomplete="name" placeholder="Jane Doe" required></div>
-          <div class="field"><label for="signupEmail">Email</label><input id="signupEmail" type="email" autocomplete="email" placeholder="you@company.com" required></div>
-          <div class="field"><label for="signupPassword">Password</label><input id="signupPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters" required></div>
-          <div class="field"><label for="signupConfirm">Confirm Password</label><input id="signupConfirm" type="password" autocomplete="new-password" placeholder="Re-enter password" required></div>
-          <label class="auth-check"><input type="checkbox" id="signupTos"><span>I understand this is an <strong>educational sandbox</strong> and no real recovery or payment is performed.</span></label>
-          <div class="field-error" id="signupError" style="display:none;"></div>
-          <button type="submit" class="btn btn-primary btn-full btn-lg">Create Account <i class="fa-solid fa-user-plus" aria-hidden="true"></i></button>
-        </form>
-        <div class="auth-foot">
-          <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-          <span>Accounts are stored locally in your browser. This is a sandbox — do not use a real password.</span>
+        <span class="field-error" id="loginError" style="display:none;"></span>
+        <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:8px;">
+          <i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Sign In
+        </button>
+      </form>
+
+      <form id="signupForm" class="auth-form" novalidate hidden>
+        <div class="field">
+          <label for="signupName">Full Name</label>
+          <input id="signupName" type="text" required autocomplete="name" placeholder="Jane Doe">
         </div>
+        <div class="field">
+          <label for="signupEmail">Email</label>
+          <input id="signupEmail" type="email" required autocomplete="email" placeholder="you@example.com">
+        </div>
+        <div class="field">
+          <label for="signupPassword">Password</label>
+          <input id="signupPassword" type="password" required autocomplete="new-password" minlength="8" placeholder="At least 8 characters">
+        </div>
+        <div class="field">
+          <label for="signupConfirm">Confirm Password</label>
+          <input id="signupConfirm" type="password" required autocomplete="new-password" placeholder="Re-enter password">
+        </div>
+        <label class="auth-check">
+          <input type="checkbox" id="signupTos">
+          <span>I understand this is an <strong>educational sandbox</strong> — no real funds move, and I should not use real credentials.</span>
+        </label>
+        <span class="field-error" id="signupError" style="display:none;"></span>
+        <button type="submit" class="btn btn-primary btn-full btn-lg" style="margin-top:8px;">
+          <i class="fa-solid fa-user-plus" aria-hidden="true"></i> Create Account
+        </button>
+      </form>
+
+      <div class="auth-foot">
+        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+        <span>Demo accounts are stored locally in your browser (localStorage). Do not reuse real passwords.</span>
       </div>
     </div>
-  </section>
+  </div>
 </div>
 
 <!-- DASHBOARD -->
 <div class="page" data-page-content="dashboard" hidden>
   <div class="page-header">
     <div class="container">
-      <span class="eyebrow"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i> Dashboard</span>
+      <span class="eyebrow"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i> User Dashboard</span>
       <h1 id="dashTitle">Welcome back</h1>
-      <p>Your account overview, current plan, and recovery history.</p>
+      <p>Your account, subscription plan, and recovery history.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
-    <div class="container" id="dashContainer"></div>
+    <div class="container">
+      <div id="dashContainer"></div>
+    </div>
   </section>
 </div>
 
@@ -410,19 +463,19 @@ phraserecovery derive --resume --checkpoint ck_8f2a</pre>
   <div class="container footer-inner">
     <div class="footer-grid">
       <div class="footer-brand">
-        <a class="brand" data-page="home"><span class="brand-mark"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span><span class="brand-text"><strong>Phrase Recovery</strong><small>Bot</small></span></a>
-        <p>Deterministic mnemonic reconstruction for watch-only wallets. Built for security teams, forensic analysts, and infrastructure engineers. Phrase Recovery Bot is an educational sandbox — not a real financial service.</p>
+        <a class="brand" data-page="home"><span class="brand-mark"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span><span class="brand-text"><strong>PhraseRecovery</strong><small>Bot</small></span></a>
+        <p>Deterministic mnemonic reconstruction for watch-only wallets. Built for security teams, forensic analysts, and infrastructure engineers. PhraseRecovery-Bot is an educational sandbox — not a real financial service.</p>
       </div>
-      <div><h4>Product</h4><ul class="footer-links"><li><a data-page="console">Recovery Console</a></li><li><a data-page="plans">Subscription Plans</a></li><li><a data-page="technology">Derivation Engine</a></li><li><a data-page="developers">API &amp; SDK</a></li></ul></div>
+      <div><h4>Product</h4><ul class="footer-links"><li><a data-page="console">Recovery Console</a></li><li><a data-page="plans">Plans</a></li><li><a data-page="technology">Derivation Engine</a></li><li><a data-page="developers">API &amp; SDK</a></li><li><a data-page="security">Security Model</a></li></ul></div>
       <div><h4>Company</h4><ul class="footer-links"><li><a data-page="home">Home</a></li><li><a data-page="security">Trust &amp; Safety</a></li><li><a data-page="developers">Documentation</a></li><li><a data-page="contact">Contact</a></li></ul></div>
-      <div><h4>Account</h4><ul class="footer-links"><li><a data-page="login">Sign In / Sign Up</a></li><li><a data-page="dashboard">Dashboard</a></li><li><a data-page="plans">Manage Plan</a></li><li><a data-page="security">Responsible Disclosure</a></li></ul></div>
+      <div><h4>Legal</h4><ul class="footer-links"><li><a>Terms of Service</a></li><li><a>Privacy Policy</a></li><li><a>Compliance</a></li><li><a>Responsible Disclosure</a></li></ul></div>
     </div>
     <div class="footer-safety" role="note" aria-label="Safety notice">
       <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
       <div><strong>Educational simulation — no real funds are transferred.</strong> The recovered phrases shown in the console are deterministically derived from the input address and do not control any wallet. Never paste them into a real wallet or share them with anyone.</div>
     </div>
     <div class="footer-bottom">
-      <span>© 2025 Phrase Recovery Bot — Educational simulation. No real funds are transferred.</span>
+      <span>© 2025 PhraseRecovery-Bot — Educational simulation. No real funds are transferred.</span>
       <div class="legal"><a>Terms</a><a>Privacy</a><a>Security</a></div>
     </div>
   </div>
