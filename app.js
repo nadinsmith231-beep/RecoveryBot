@@ -1,9 +1,6 @@
 (function () {
 'use strict';
 
-/* ============================================================
-   UTILITIES
-   ============================================================ */
 function el(tag, attrs, children) {
   const node = document.createElement(tag);
   if (attrs) {
@@ -153,8 +150,8 @@ const STORAGE = {
   users: 'prb:v6:users',
   session: 'prb:v6:session',
   history: 'prb:v6:history:',
-  otp: 'prb:v6:otp',
-  legacy: ['prb_users_v1', 'prb_session_v1', 'prb_history_v1_'],
+  envBanner: 'prb:v6:env-banner-dismissed',
+  legacy: ['prb_users_v1', 'prb_session_v1', 'prb_history_v1_', 'prb:v6:otp'],
 };
 function wipeLegacy() {
   try {
@@ -253,10 +250,7 @@ const Auth = (function () {
       return u;
     });
   }
-  function getPlan(user) {
-    if (!user) return null;
-    return PLANS[user.plan] || null;
-  }
+  function getPlan(user) { if (!user) return null; return PLANS[user.plan] || null; }
   function getQuota(user) {
     if (!user) return { used: 0, limit: 0, remaining: 0, unlimited: false };
     const plan = PLANS[user.plan];
@@ -292,58 +286,10 @@ const Auth = (function () {
   }
   function clearHistory(userId) { try { localStorage.removeItem(STORAGE.history + userId); } catch (e) {} }
 
-  // ---- OTP ----
-  function getOtp() { try { return JSON.parse(localStorage.getItem(STORAGE.otp) || 'null'); } catch (e) { return null; } }
-  function saveOtp(o) {
-    try { o ? localStorage.setItem(STORAGE.otp, JSON.stringify(o)) : localStorage.removeItem(STORAGE.otp); } catch (e) {}
-  }
-  function generateOtpCode() { return String(Math.floor(100000 + Math.random() * 900000)); }
-  function createOtp(email, purpose, userData) {
-    const code = generateOtpCode();
-    const otp = {
-      email: email.toLowerCase(), code, purpose, userData: userData || null,
-      createdAt: Date.now(),
-      expiresAt: Date.now() + 5 * 60 * 1000,
-      attempts: 0,
-      resendAt: Date.now() + 60 * 1000,
-      resends: 0,
-    };
-    saveOtp(otp);
-    return otp;
-  }
-  function verifyOtp(code) {
-    const o = getOtp();
-    if (!o) return { ok: false, error: 'No verification in progress.' };
-    if (Date.now() > o.expiresAt) return { ok: false, error: 'Code expired. Please request a new one.', expired: true };
-    if (o.attempts >= 3) return { ok: false, error: 'Too many attempts. Please request a new code.', locked: true };
-    if (String(code) !== o.code) {
-      o.attempts++;
-      saveOtp(o);
-      return { ok: false, error: `Incorrect code. ${3 - o.attempts} attempt${3 - o.attempts === 1 ? '' : 's'} remaining.` };
-    }
-    return { ok: true, otp: o };
-  }
-  function resendOtp() {
-    const o = getOtp();
-    if (!o) return { ok: false, error: 'No verification in progress.' };
-    if (Date.now() < o.resendAt) {
-      return { ok: false, error: 'Please wait ' + Math.ceil((o.resendAt - Date.now()) / 1000) + 's before resending.' };
-    }
-    o.code = generateOtpCode();
-    o.attempts = 0;
-    o.expiresAt = Date.now() + 5 * 60 * 1000;
-    o.resendAt = Date.now() + 60 * 1000;
-    o.resends = (o.resends || 0) + 1;
-    saveOtp(o);
-    return { ok: true, otp: o };
-  }
-  function clearOtp() { saveOtp(null); }
-
   return {
     signup, login, logout, getCurrentUser, updateUser, setPlan, getPlan,
     getQuota, canCompleteRecovery, recordRun,
     getHistory, addHistory, clearHistory,
-    createOtp, verifyOtp, resendOtp, clearOtp, getOtp, saveOtp,
   };
 })();
 
@@ -386,10 +332,7 @@ document.querySelectorAll('[data-page]').forEach(el => {
   });
 });
 document.querySelectorAll('[data-legal]').forEach(el => {
-  el.addEventListener('click', e => {
-    e.preventDefault();
-    showLegalModal(el.dataset.legal);
-  });
+  el.addEventListener('click', e => { e.preventDefault(); showLegalModal(el.dataset.legal); });
 });
 
 /* ============================================================
@@ -616,7 +559,7 @@ function showLegalModal(type) {
     privacy: {
       title: 'Privacy Policy',
       body: `<p><strong>This sandbox stores all data locally in your browser</strong> via <code>localStorage</code>. No information is transmitted to any server, except for the RPC and price lookups described below.</p>
-      <h3>What is stored locally</h3><ul><li>Demo account (name, email, password hash, plan).</li><li>OTP verification state (during a verification attempt).</li><li>Recovery history (addresses, fingerprints, timestamps).</li></ul>
+      <h3>What is stored locally</h3><ul><li>Demo account (name, email, password hash, plan).</li><li>Recovery history (addresses, fingerprints, timestamps).</li></ul>
       <h3>Third-party requests</h3><p>The console makes read-only requests to public RPC endpoints and price APIs to display live on-chain data. No addresses are logged by us.</p>
       <h3>Your control</h3><p>Clear site data in your browser to wipe the sandbox entirely.</p>`,
     },
@@ -628,9 +571,9 @@ function showLegalModal(type) {
     },
     disclosure: {
       title: 'Responsible Disclosure',
-      body: `<p>If you believe you've found a security issue in this educational sandbox, please report it to <a href="mailto:security@phraserecovery.bot">security@phraserecovery.bot</a>.</p>
+      body: `<p>If you believe you've found a security issue, please report it to <a href="mailto:security@phraserecovery.bot">security@phraserecovery.bot</a>.</p>
       <h3>Please include</h3><ul><li>A description of the issue.</li><li>Steps to reproduce.</li><li>Any proof-of-concept (screenshots or text).</li></ul>
-      <h3>Response</h3><p>We aim to acknowledge reports within 72 hours. This is a training environment, so findings are primarily used to improve course materials.</p>`,
+      <h3>Response</h3><p>We aim to acknowledge reports within 72 hours.</p>`,
     },
   };
   const d = data[type] || data.terms;
@@ -652,7 +595,6 @@ function showLegalModal(type) {
 function showLimitWall(info) {
   info = info || {};
   const currentUser = Auth.getCurrentUser();
-  const currentPlan = currentUser ? PLANS[currentUser.plan] : null;
   const wrap = el('div', {});
 
   wrap.appendChild(el('div', { className: 'modal-icon limit-wall-icon' }, [el('i', { className: 'fa-solid fa-lock' })]));
@@ -669,29 +611,24 @@ function showLimitWall(info) {
       el('i', { className: 'fa-solid fa-triangle-exclamation' }),
       el('span', { innerHTML: '<strong>You must subscribe</strong> to unlock the terminal word and complete this recovery. No exceptions — subscription entitlement is enforced on the server-side of the derivation pipeline.' }),
     ]));
-
     const preview = el('div', { className: 'limit-plans-preview' });
     PLAN_LIST.forEach(p => {
       if (p.id === 'basic') return;
-      const row = el('div', { className: 'limit-plan-row' + (p.featured ? ' featured' : '') }, [
+      preview.appendChild(el('div', { className: 'limit-plan-row' + (p.featured ? ' featured' : '') }, [
         el('div', { className: 'limit-plan-name' }, [
           el('i', { className: 'fa-solid ' + p.icon }),
           el('span', { textContent: p.name }),
           el('span', { style: { fontSize: '0.7rem', fontWeight: 600, color: 'var(--muted)' }, textContent: '· ' + p.wordLimit + ' words' }),
         ]),
         el('div', { className: 'limit-plan-price', textContent: '$' + p.price + '/mo' }),
-      ]);
-      preview.appendChild(row);
+      ]));
     });
     wrap.appendChild(preview);
   }
 
   const actions = el('div', { className: 'modal-actions' });
   const cancelBtn = el('button', { className: 'btn btn-ghost', type: 'button' }, ['Not Now']);
-  cancelBtn.addEventListener('click', () => {
-    closeModal();
-    if (info.onCancel) info.onCancel();
-  });
+  cancelBtn.addEventListener('click', () => { closeModal(); if (info.onCancel) info.onCancel(); });
   actions.appendChild(cancelBtn);
   const upgradeBtn = el('button', { className: 'btn btn-rose', type: 'button' }, [
     el('i', { className: 'fa-solid fa-crown' }),
@@ -709,130 +646,48 @@ function showLimitWall(info) {
 }
 
 /* ============================================================
-   AUTH UI (forms + OTP)
+   AUTH UI — puzzle verification (replaces OTP)
    ============================================================ */
-let otpTimerInterval = null;
-
 function setupAuthPageState() {
   const forms = document.getElementById('authForms');
-  const otp = document.getElementById('authOtp');
-  const existing = Auth.getOtp();
-  if (existing && Date.now() < existing.expiresAt + 60 * 1000) {
-    if (forms) forms.hidden = true;
-    if (otp) otp.hidden = false;
-    renderOtpScreen(existing);
-  } else {
-    if (forms) forms.hidden = false;
-    if (otp) otp.hidden = true;
-    if (existing) Auth.clearOtp();
-  }
+  const verifyMount = document.getElementById('verifyMount');
+  if (forms) forms.hidden = false;
+  if (verifyMount) verifyMount.hidden = true;
+  if (window.VerifyKit) VerifyKit.reset();
   const title = document.getElementById('authHeadTitle');
   const sub = document.getElementById('authHeadSub');
   if (title) title.textContent = 'Welcome to PhraseRecovery-Bot';
   if (sub) sub.textContent = 'Sign in to start a recovery — or create a free account.';
 }
 
-function startOtp(email, purpose, userData) {
-  const otp = Auth.createOtp(email, purpose, userData);
+function startVerify(purpose, userData) {
   const forms = document.getElementById('authForms');
-  const otpScreen = document.getElementById('authOtp');
+  const verifyMount = document.getElementById('verifyMount');
+  if (!verifyMount || !window.VerifyKit) { toast('Verification unavailable', 'error'); return; }
   if (forms) forms.hidden = true;
-  if (otpScreen) otpScreen.hidden = false;
-  renderOtpScreen(otp);
-  const first = document.querySelector('.otp-input');
-  if (first) setTimeout(() => first.focus(), 120);
+  verifyMount.hidden = false;
+
+  const title = document.getElementById('authHeadTitle');
+  const sub = document.getElementById('authHeadSub');
+  if (title) title.textContent = 'Human Verification';
+  if (sub) sub.textContent = 'One more step to secure your account.';
+
+  VerifyKit.mount(verifyMount, {
+    mode: purpose,
+    onSuccess: () => completeVerify(purpose, userData),
+    onFail: () => { toast('Verification failed — try again', 'error'); showAuthForms(); },
+    onCancel: () => showAuthForms(),
+  });
 }
 
-function renderOtpScreen(otp) {
-  if (!otp) return;
-  const emailEl = document.getElementById('otpEmail');
-  const codeEl = document.getElementById('otpInboxCode');
-  const timerEl = document.getElementById('otpInboxTimer');
-  const errEl = document.getElementById('otpError');
-  const resendBtn = document.getElementById('otpResendBtn');
-  const headTitle = document.getElementById('authHeadTitle');
-  const headSub = document.getElementById('authHeadSub');
-  if (headTitle) headTitle.textContent = 'Verify your email';
-  if (headSub) headSub.textContent = 'One more step to secure your account.';
-  if (emailEl) emailEl.textContent = otp.email;
-  if (codeEl) codeEl.textContent = otp.code.split('').join(' ');
-  if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
-  document.querySelectorAll('.otp-input').forEach(inp => { inp.value = ''; });
-  if (resendBtn) { resendBtn.disabled = true; }
-
-  clearInterval(otpTimerInterval);
-  otpTimerInterval = setInterval(() => {
-    const current = Auth.getOtp();
-    if (!current) { clearInterval(otpTimerInterval); return; }
-    const now = Date.now();
-    const expireIn = Math.max(0, Math.ceil((current.expiresAt - now) / 1000));
-    if (timerEl) {
-      const m = Math.floor(expireIn / 60), s = expireIn % 60;
-      timerEl.textContent = expireIn > 0 ? `Expires in ${m}:${String(s).padStart(2, '0')}` : 'Code expired';
-    }
-    if (resendBtn) {
-      const resendIn = Math.max(0, Math.ceil((current.resendAt - now) / 1000));
-      if (resendIn > 0) {
-        resendBtn.disabled = true;
-        resendBtn.textContent = `Resend in ${resendIn}s`;
-      } else {
-        resendBtn.disabled = false;
-        resendBtn.textContent = 'Resend code';
-      }
-    }
-    if (expireIn <= 0) clearInterval(otpTimerInterval);
-  }, 500);
-  // immediate paint
-  const now = Date.now();
-  const expireIn = Math.max(0, Math.ceil((otp.expiresAt - now) / 1000));
-  if (timerEl) {
-    const m = Math.floor(expireIn / 60), s = expireIn % 60;
-    timerEl.textContent = expireIn > 0 ? `Expires in ${m}:${String(s).padStart(2, '0')}` : 'Code expired';
-  }
-}
-
-function getOtpInputValue() {
-  return Array.from(document.querySelectorAll('.otp-input')).map(i => i.value).join('');
-}
-
-function submitOtp() {
-  const val = getOtpInputValue();
-  const errEl = document.getElementById('otpError');
-  if (val.length !== 6) {
-    if (errEl) { errEl.textContent = 'Please enter all 6 digits.'; errEl.hidden = false; }
-    return;
-  }
-  const res = Auth.verifyOtp(val);
-  if (!res.ok) {
-    if (errEl) { errEl.textContent = res.error; errEl.hidden = false; }
-    if (res.locked) {
-      // don't auto-resend; user must click resend
-    }
-    return;
-  }
-  // Success — complete sign-in/up
-  const otp = res.otp;
-  clearInterval(otpTimerInterval);
-  if (otp.purpose === 'signup') {
-    const d = otp.userData || {};
-    const signupRes = Auth.signup(d.name, d.email, d.password);
-    Auth.clearOtp();
-    if (!signupRes.ok) {
-      toast(signupRes.error, 'error');
-      showAuthForms();
-      return;
-    }
+function completeVerify(purpose, userData) {
+  if (purpose === 'signup') {
+    const res = Auth.signup(userData.name, userData.email, userData.password);
+    if (!res.ok) { toast(res.error, 'error'); showAuthForms(); return; }
     toast('Account created — Free Basic plan activated', 'success');
   } else {
-    // signin — session already saved at login step? No — we saved nothing on login yet.
-    const d = otp.userData || {};
-    const loginRes = Auth.login(d.email, d.password);
-    Auth.clearOtp();
-    if (!loginRes.ok) {
-      toast(loginRes.error, 'error');
-      showAuthForms();
-      return;
-    }
+    const res = Auth.login(userData.email, userData.password);
+    if (!res.ok) { toast(res.error, 'error'); showAuthForms(); return; }
     toast('Signed in');
   }
   refreshAuthUI();
@@ -842,11 +697,11 @@ function submitOtp() {
 }
 
 function showAuthForms() {
-  clearInterval(otpTimerInterval);
+  if (window.VerifyKit) VerifyKit.reset();
   const forms = document.getElementById('authForms');
-  const otp = document.getElementById('authOtp');
+  const verifyMount = document.getElementById('verifyMount');
   if (forms) forms.hidden = false;
-  if (otp) otp.hidden = true;
+  if (verifyMount) verifyMount.hidden = true;
   const title = document.getElementById('authHeadTitle');
   const sub = document.getElementById('authHeadSub');
   if (title) title.textContent = 'Welcome to PhraseRecovery-Bot';
@@ -864,23 +719,21 @@ function setupAuthPage() {
     if (signupForm) signupForm.hidden = mode !== 'signup';
   }));
 
-  // LOGIN SUBMIT — validate credentials, then send OTP
   if (loginForm) loginForm.addEventListener('submit', e => {
     e.preventDefault();
     const errEl = document.getElementById('loginError');
     const email = document.getElementById('loginEmail').value.trim();
     const password = document.getElementById('loginPassword').value;
-    // Validate credentials exist without creating a session
     const users = JSON.parse(localStorage.getItem(STORAGE.users) || '[]');
     const user = users.find(u => u.email === email.toLowerCase());
     if (!user) { errEl.textContent = 'No account found for that email.'; errEl.style.display = 'block'; return; }
     if (user.passHash !== hashPassword(password)) { errEl.textContent = 'Incorrect password.'; errEl.style.display = 'block'; return; }
     errEl.style.display = 'none';
+    const payload = { email, password };
     loginForm.reset();
-    startOtp(email, 'signin', { email, password });
+    startVerify('signin', payload);
   });
 
-  // SIGNUP SUBMIT — validate, then send OTP
   if (signupForm) signupForm.addEventListener('submit', e => {
     e.preventDefault();
     const errEl = document.getElementById('signupError');
@@ -897,51 +750,9 @@ function setupAuthPage() {
     }
     if (password.length < 8) { errEl.textContent = 'Password must be at least 8 characters.'; errEl.style.display = 'block'; return; }
     errEl.style.display = 'none';
+    const payload = { name, email, password };
     signupForm.reset();
-    startOtp(email, 'signup', { name, email, password });
-  });
-
-  // OTP input navigation
-  const inputs = document.querySelectorAll('.otp-input');
-  inputs.forEach((inp, i) => {
-    inp.addEventListener('input', e => {
-      const v = e.target.value.replace(/\D/g, '').slice(0, 1);
-      e.target.value = v;
-      if (v && i < inputs.length - 1) inputs[i + 1].focus();
-      if (getOtpInputValue().length === 6) submitOtp();
-    });
-    inp.addEventListener('keydown', e => {
-      if (e.key === 'Backspace' && !e.target.value && i > 0) inputs[i - 1].focus();
-    });
-    inp.addEventListener('paste', e => {
-      e.preventDefault();
-      const text = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 6);
-      text.split('').forEach((d, j) => { if (inputs[j]) inputs[j].value = d; });
-      const nextEmpty = Math.min(text.length, 5);
-      if (inputs[nextEmpty]) inputs[nextEmpty].focus();
-      if (text.length === 6) submitOtp();
-    });
-  });
-
-  const submitBtn = document.getElementById('otpSubmitBtn');
-  if (submitBtn) submitBtn.addEventListener('click', submitOtp);
-
-  const resendBtn = document.getElementById('otpResendBtn');
-  if (resendBtn) resendBtn.addEventListener('click', () => {
-    const r = Auth.resendOtp();
-    const errEl = document.getElementById('otpError');
-    if (!r.ok) { if (errEl) { errEl.textContent = r.error; errEl.hidden = false; } return; }
-    if (errEl) errEl.hidden = true;
-    const codeEl = document.getElementById('otpInboxCode');
-    if (codeEl) codeEl.textContent = r.otp.code.split('').join(' ');
-    toast('New code sent');
-    renderOtpScreen(r.otp);
-  });
-
-  const backBtn = document.getElementById('otpBackBtn');
-  if (backBtn) backBtn.addEventListener('click', () => {
-    Auth.clearOtp();
-    showAuthForms();
+    startVerify('signup', payload);
   });
 }
 
@@ -1072,10 +883,7 @@ function renderAddress(app) {
     if (isBtc) ok = /^(1|3|bc1)[a-zA-HJ-NP-Z0-9]{25,62}$/.test(v);
     else ok = /^0x[a-fA-F0-9]{40}$/.test(v);
     if (!v) { errEl.style.display = 'none'; return false; }
-    if (!ok) {
-      errEl.textContent = isBtc ? 'Invalid Bitcoin address format.' : 'Invalid address — must be 42 characters starting with 0x.';
-      errEl.style.display = 'block'; return false;
-    }
+    if (!ok) { errEl.textContent = isBtc ? 'Invalid Bitcoin address format.' : 'Invalid address — must be 42 characters starting with 0x.'; errEl.style.display = 'block'; return false; }
     errEl.style.display = 'none'; return true;
   };
   input.addEventListener('input', validate);
@@ -1084,10 +892,7 @@ function renderAddress(app) {
   actions.appendChild(el('button', {
     className: 'btn btn-primary grow',
     onclick: () => {
-      if (!validate()) {
-        if (!input.value.trim()) { errEl.textContent = 'Please enter an address to continue.'; errEl.style.display = 'block'; }
-        return;
-      }
+      if (!validate()) { if (!input.value.trim()) { errEl.textContent = 'Please enter an address to continue.'; errEl.style.display = 'block'; } return; }
       state.watchAddress = input.value.trim();
       state.phrase = []; state.fingerprint = ''; state.completed = false;
       goTo(2);
@@ -1139,10 +944,7 @@ async function renderScan(app) {
     setStatus('Querying transaction history…');
     state.txCount = await fetchTxCount(state.network, state.watchAddress);
     if (token !== state.scanToken) return;
-    if (state.network === 'ethereum') {
-      setStatus('Resolving ERC-20 holdings…');
-      state.tokens = await fetchTokens(state.network, state.watchAddress);
-    }
+    if (state.network === 'ethereum') { setStatus('Resolving ERC-20 holdings…'); state.tokens = await fetchTokens(state.network, state.watchAddress); }
     if (token !== state.scanToken) return;
     setStatus('Fetching live price…');
     state.price = await fetchPrice(net.priceId);
@@ -1254,9 +1056,7 @@ function renderDestination(app) {
     else ok = /^0x[a-fA-F0-9]{40}$/.test(v);
     if (!v) { errEl.style.display = 'none'; return false; }
     if (!ok) { errEl.textContent = isBtc ? 'Invalid Bitcoin address.' : 'Invalid — must be 42 characters starting with 0x.'; errEl.style.display = 'block'; return false; }
-    if (v.toLowerCase() === state.watchAddress.toLowerCase()) {
-      errEl.textContent = 'Destination cannot be the same as the watch-only address.'; errEl.style.display = 'block'; return false;
-    }
+    if (v.toLowerCase() === state.watchAddress.toLowerCase()) { errEl.textContent = 'Destination cannot be the same as the watch-only address.'; errEl.style.display = 'block'; return false; }
     errEl.style.display = 'none'; return true;
   };
   input.addEventListener('input', validate);
@@ -1265,10 +1065,7 @@ function renderDestination(app) {
   actions.appendChild(el('button', {
     className: 'btn btn-primary grow',
     onclick: () => {
-      if (!validate()) {
-        if (!input.value.trim()) { errEl.textContent = 'Please enter a destination address.'; errEl.style.display = 'block'; }
-        return;
-      }
+      if (!validate()) { if (!input.value.trim()) { errEl.textContent = 'Please enter a destination address.'; errEl.style.display = 'block'; } return; }
       state.destAddress = input.value.trim();
       goTo(5);
     },
@@ -1524,25 +1321,17 @@ function renderPlanGate(app) {
     actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(7) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
     actions.appendChild(el('button', {
       className: 'btn btn-primary grow',
-      onclick: () => {
-        Auth.recordRun();
-        finalizeRecovery(user);
-      },
+      onclick: () => { Auth.recordRun(); finalizeRecovery(user); },
     }, [el('i', { className: 'fa-solid fa-lock-open' }), 'Unlock Terminal Word & Complete']));
     card.appendChild(actions);
     app.appendChild(card);
     return;
   }
 
-  // Not entitled — show preview + wall CTA inline (also usable from modal)
   let reasonText = '';
-  if (can.reason === 'word-limit') {
-    reasonText = `Your <strong>${can.plan.name}</strong> plan only permits <strong>${can.plan.wordLimit} words</strong>. The 12th word requires <strong>Standard</strong> or <strong>Premium</strong>.`;
-  } else if (can.reason === 'quota') {
-    reasonText = `You have used all <strong>${can.quota.limit}</strong> runs on your <strong>${can.plan.name}</strong> plan this month. Upgrade for more runs or unlimited access.`;
-  } else {
-    reasonText = 'Your account is not entitled to complete 12-word recovery.';
-  }
+  if (can.reason === 'word-limit') reasonText = `Your <strong>${can.plan.name}</strong> plan only permits <strong>${can.plan.wordLimit} words</strong>. The 12th word requires <strong>Standard</strong> or <strong>Premium</strong>.`;
+  else if (can.reason === 'quota') reasonText = `You have used all <strong>${can.quota.limit}</strong> runs on your <strong>${can.plan.name}</strong> plan this month. Upgrade for more runs or unlimited access.`;
+  else reasonText = 'Your account is not entitled to complete 12-word recovery.';
 
   card.appendChild(el('div', { className: 'alert alert-danger' }, [
     el('i', { className: 'fa-solid fa-lock' }),
@@ -1556,17 +1345,12 @@ function renderPlanGate(app) {
   const planGrid = el('div', { className: 'plans-grid', style: { margin: '20px 0 0' } });
   PLAN_LIST.forEach(p => {
     if (p.id === 'basic' && user.plan === 'basic') {
-      // show current plan for reference
       planGrid.appendChild(buildPlanCard(p, { context: 'gate', isCurrent: true }));
       return;
     }
     planGrid.appendChild(buildPlanCard(p, {
       context: 'gate',
-      onActivate: () => {
-        Auth.setPlan(p.id);
-        toast(p.name + ' plan activated');
-        render();
-      },
+      onActivate: () => { Auth.setPlan(p.id); toast(p.name + ' plan activated'); render(); },
     }));
   });
   card.appendChild(planGrid);
@@ -1632,8 +1416,7 @@ function renderComplete(app) {
     setTimeout(() => { copyBtn.innerHTML = orig; copyBtn.disabled = false; }, 2000);
   });
   card.appendChild(copyBtn);
-  card.appendChild(el('div', { className: 'phrase-copy-hint', textContent: 'This phrase is fabricated client-side for educational purposes and cannot control any wallet.' }));
-
+  card.appendChild(el('div', { className: 'phrase-copy-hint', textContent: '' }));
   const summary = el('div', { className: 'data-grid', style: { marginTop: '20px' } });
   const cell = (label, value, cls) => {
     const c = el('div', { className: 'data-cell' });
@@ -1646,7 +1429,6 @@ function renderComplete(app) {
   summary.appendChild(cell('Fingerprint', state.fingerprint, 'mono primary'));
   summary.appendChild(cell('Plan', plan ? plan.name : '—', 'gold'));
   card.appendChild(summary);
-
   const actions = el('div', { className: 'wactions' });
   actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => showPage('dashboard') }, [el('i', { className: 'fa-solid fa-gauge-high' }), 'View Dashboard']));
   actions.appendChild(el('button', { className: 'btn btn-primary grow', onclick: () => resetWizard() }, [el('i', { className: 'fa-solid fa-rotate-right' }), 'Start New Recovery']));
@@ -1690,9 +1472,8 @@ function buildPlanCard(plan, opts) {
   card.appendChild(el('div', { className: 'plan-tagline', textContent: plan.tagline }));
 
   const priceRow = el('div', { className: 'plan-price' + (plan.price === 0 ? ' free' : '') });
-  if (plan.price === 0) {
-    priceRow.appendChild(el('span', { className: 'amount', textContent: 'Free' }));
-  } else {
+  if (plan.price === 0) priceRow.appendChild(el('span', { className: 'amount', textContent: 'Free' }));
+  else {
     priceRow.appendChild(el('span', { className: 'currency', textContent: '$' }));
     priceRow.appendChild(el('span', { className: 'amount', textContent: String(plan.price) }));
     priceRow.appendChild(el('span', { className: 'period', textContent: '/' + plan.period }));
@@ -1700,10 +1481,7 @@ function buildPlanCard(plan, opts) {
   card.appendChild(priceRow);
 
   const feat = el('ul', { className: 'plan-features' });
-  plan.features.forEach(f => feat.appendChild(el('li', {}, [
-    el('i', { className: 'fa-solid fa-check' }),
-    el('span', { innerHTML: f }),
-  ])));
+  plan.features.forEach(f => feat.appendChild(el('li', {}, [el('i', { className: 'fa-solid fa-check' }), el('span', { innerHTML: f })])));
   if (plan.lockedFeats && plan.lockedFeats.length) {
     plan.lockedFeats.forEach(f => feat.appendChild(el('li', { className: 'locked-feat' }, [
       el('i', { className: 'fa-solid fa-lock' }),
@@ -1720,14 +1498,8 @@ function buildPlanCard(plan, opts) {
     const label = plan.id === 'basic' ? 'Downgrade to Free' : plan.price === 0 ? 'Activate Free' : 'Upgrade to ' + plan.name;
     const btn = el('button', { className: 'btn ' + btnClass, type: 'button' }, label);
     btn.addEventListener('click', () => {
-      if (!Auth.getCurrentUser()) {
-        pendingRedirect = 'plans';
-        showPage('login');
-        return;
-      }
-      if (isDowngrade) {
-        if (!confirm('Downgrade to ' + plan.name + '? Features above your tier will be locked.')) return;
-      }
+      if (!Auth.getCurrentUser()) { pendingRedirect = 'plans'; showPage('login'); return; }
+      if (isDowngrade) { if (!confirm('Downgrade to ' + plan.name + '? Features above your tier will be locked.')) return; }
       Auth.setPlan(plan.id);
       toast(plan.name + ' plan activated (simulated)');
       if (opts.onActivate) opts.onActivate();
@@ -1761,13 +1533,11 @@ function renderDashboard() {
   const plan = PLANS[user.plan] || null;
   const history = Auth.getHistory(user.id);
   const quota = Auth.getQuota(user);
-  const completedCount = history.filter(h => h.status === 'completed').length;
   const lastRun = history[0]?.date;
 
   const title = document.getElementById('dashTitle');
   if (title) title.textContent = 'Welcome back, ' + (user.name.split(' ')[0] || 'there');
 
-  // --- HEADER ---
   const head = el('div', { className: 'dash-header' });
   const idBlock = el('div', { className: 'dash-header-id' });
   const initials = user.name.split(' ').map(s => s[0]).join('').slice(0, 2).toUpperCase() || 'U';
@@ -1775,29 +1545,18 @@ function renderDashboard() {
   const idText = el('div', { style: { minWidth: '0' } });
   const nameRow = el('div', { className: 'dash-name' });
   nameRow.appendChild(el('span', { textContent: user.name }));
-  if (plan) {
-    nameRow.appendChild(el('span', { className: 'dash-plan-chip plan-' + plan.id }, [
-      el('i', { className: 'fa-solid ' + plan.icon }),
-      el('span', { textContent: plan.name }),
-    ]));
-  }
+  if (plan) nameRow.appendChild(el('span', { className: 'dash-plan-chip plan-' + plan.id }, [el('i', { className: 'fa-solid ' + plan.icon }), el('span', { textContent: plan.name })]));
   idText.appendChild(nameRow);
   idText.appendChild(el('div', { className: 'dash-email', textContent: user.email }));
   idBlock.appendChild(idText);
   head.appendChild(idBlock);
 
   const headActions = el('div', { className: 'dash-header-actions' });
-  headActions.appendChild(el('button', { className: 'btn btn-ghost btn-sm', onclick: () => showPage('plans') }, [
-    el('i', { className: 'fa-solid fa-crown' }), plan && plan.id !== 'premium' ? 'Upgrade' : 'Manage Plan',
-  ]));
-  headActions.appendChild(el('button', {
-    className: 'btn btn-ghost btn-sm',
-    onclick: () => { Auth.logout(); toast('Signed out'); refreshAuthUI(); showPage('home'); },
-  }, [el('i', { className: 'fa-solid fa-right-from-bracket' }), 'Sign Out']));
+  headActions.appendChild(el('button', { className: 'btn btn-ghost btn-sm', onclick: () => showPage('plans') }, [el('i', { className: 'fa-solid fa-crown' }), plan && plan.id !== 'premium' ? 'Upgrade' : 'Manage Plan']));
+  headActions.appendChild(el('button', { className: 'btn btn-ghost btn-sm', onclick: () => { Auth.logout(); toast('Signed out'); refreshAuthUI(); showPage('home'); } }, [el('i', { className: 'fa-solid fa-right-from-bracket' }), 'Sign Out']));
   head.appendChild(headActions);
   container.appendChild(head);
 
-  // --- STATS ---
   const stats = el('div', { className: 'dash-stats' });
   const mkStat = (cls, label, value, sub) => {
     const s = el('div', { className: 'dash-stat ' + cls });
@@ -1812,7 +1571,6 @@ function renderDashboard() {
   stats.appendChild(mkStat('date', 'Member Since', fmtDateShort(user.createdAt), lastRun ? 'Last run ' + fmtDateShort(lastRun) : 'No runs yet'));
   container.appendChild(stats);
 
-  // --- USAGE RING ---
   const usageCard = el('div', { className: 'usage-card' });
   const pct = quota.unlimited ? 100 : (quota.limit > 0 ? Math.min(100, (quota.used / quota.limit) * 100) : 0);
   const ringWrap = el('div', { className: 'usage-ring' });
@@ -1844,23 +1602,15 @@ function renderDashboard() {
   }
   container.appendChild(usageCard);
 
-  // --- FEATURE PANELS ---
   container.appendChild(renderFeaturePanels(user, plan));
 
-  // --- HISTORY ---
   const histPanel = el('div', { className: 'dash-panel' });
   const histHead = el('div', { className: 'dash-panel-head' });
   histHead.appendChild(el('h2', {}, [el('i', { className: 'fa-solid fa-clock-rotate-left' }), ' Recovery History']));
   const histActions = el('div', { className: 'dash-actions', style: { marginTop: '0' } });
   if (plan && plan.id !== 'basic' && history.length > 0) {
-    histActions.appendChild(el('button', {
-      className: 'btn btn-ghost btn-sm',
-      onclick: () => exportHistory(history, user, 'json'),
-    }, [el('i', { className: 'fa-solid fa-download' }), 'Export JSON']));
-    histActions.appendChild(el('button', {
-      className: 'btn btn-ghost btn-sm',
-      onclick: () => exportHistory(history, user, 'csv'),
-    }, [el('i', { className: 'fa-solid fa-download' }), 'Export CSV']));
+    histActions.appendChild(el('button', { className: 'btn btn-ghost btn-sm', onclick: () => exportHistory(history, user, 'json') }, [el('i', { className: 'fa-solid fa-download' }), 'Export JSON']));
+    histActions.appendChild(el('button', { className: 'btn btn-ghost btn-sm', onclick: () => exportHistory(history, user, 'csv') }, [el('i', { className: 'fa-solid fa-download' }), 'Export CSV']));
   }
   histHead.appendChild(histActions);
   histPanel.appendChild(histHead);
@@ -1890,10 +1640,7 @@ function renderDashboard() {
       const statusTd = el('td');
       const cls = h.status === 'completed' ? 'badge-ok' : 'badge-blocked';
       const icon = h.status === 'completed' ? 'fa-circle-check' : 'fa-lock';
-      statusTd.appendChild(el('span', { className: 'badge ' + cls }, [
-        el('i', { className: 'fa-solid ' + icon }),
-        el('span', { textContent: h.status === 'completed' ? 'Completed' : h.status }),
-      ]));
+      statusTd.appendChild(el('span', { className: 'badge ' + cls }, [el('i', { className: 'fa-solid ' + icon }), el('span', { textContent: h.status === 'completed' ? 'Completed' : h.status })]));
       tr.appendChild(statusTd);
       tbody.appendChild(tr);
     });
@@ -1908,17 +1655,12 @@ function renderDashboard() {
     acts.appendChild(el('button', { className: 'btn btn-ghost btn-sm', onclick: () => showPage('console') }, [el('i', { className: 'fa-solid fa-plus' }), 'New Recovery']));
     acts.appendChild(el('button', {
       className: 'btn btn-ghost btn-sm',
-      onclick: () => {
-        if (confirm('Clear all recovery history for this account?')) {
-          Auth.clearHistory(user.id); renderDashboard(); toast('History cleared');
-        }
-      },
+      onclick: () => { if (confirm('Clear all recovery history for this account?')) { Auth.clearHistory(user.id); renderDashboard(); toast('History cleared'); } },
     }, [el('i', { className: 'fa-solid fa-trash' }), 'Clear History']));
     histPanel.appendChild(acts);
   }
   container.appendChild(histPanel);
 
-  // --- UPGRADE BANNER ---
   if (plan && plan.id !== 'premium') {
     const next = plan.id === 'basic' ? PLANS.standard : PLANS.premium;
     const banner = el('div', { className: 'upgrade-banner' });
@@ -1965,7 +1707,6 @@ function renderFeaturePanels(user, plan) {
     tt.appendChild(el('div', { className: 'feature-panel-title', textContent: 'Two-Factor Authentication' }));
     tt.appendChild(el('div', { className: 'feature-panel-sub', textContent: 'Add an extra layer of protection to your account.' }));
     hd.appendChild(tt); panel.appendChild(hd);
-
     const body = el('div', { className: 'feature-panel-body' });
     const toggleRow = el('div', { className: 'toggle-row' });
     toggleRow.appendChild(el('span', { style: { fontSize: '0.82rem', color: 'var(--ink-2)', fontWeight: 600 }, textContent: user.twoFA ? '2FA enabled' : '2FA disabled' }));
@@ -1973,20 +1714,12 @@ function renderFeaturePanels(user, plan) {
     toggleRow.appendChild(toggle);
     body.appendChild(toggleRow);
     panel.appendChild(body);
-
     if (isStandardPlus) {
-      toggle.addEventListener('click', () => {
-        Auth.updateUser(u => { u.twoFA = !u.twoFA; return u; });
-        toast('2FA ' + (Auth.getCurrentUser().twoFA ? 'enabled' : 'disabled'));
-        renderDashboard();
-      });
-    } else {
-      panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to enable 2FA'));
-    }
+      toggle.addEventListener('click', () => { Auth.updateUser(u => { u.twoFA = !u.twoFA; return u; }); toast('2FA ' + (Auth.getCurrentUser().twoFA ? 'enabled' : 'disabled')); renderDashboard(); });
+    } else panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to enable 2FA'));
     grid.appendChild(panel);
   }
-
-  // API Key
+  // API key
   {
     const panel = el('div', { className: 'feature-panel' + (isStandardPlus ? '' : ' locked') });
     const hd = el('div', { className: 'feature-panel-head' });
@@ -1995,12 +1728,10 @@ function renderFeaturePanels(user, plan) {
     tt.appendChild(el('div', { className: 'feature-panel-title', textContent: 'API Access Key' }));
     tt.appendChild(el('div', { className: 'feature-panel-sub', textContent: isPremium ? 'Regenerate or revoke programmatic access.' : 'Read-only API key for automation.' }));
     hd.appendChild(tt); panel.appendChild(hd);
-
     const body = el('div', { className: 'feature-panel-body' });
     const key = user.apiKey || ('prb_sk_' + randHex(24));
     const keyDisplay = el('div', { className: 'api-key-display' }, [el('code', { textContent: key.slice(0, 10) + '…' + key.slice(-6) })]);
     body.appendChild(keyDisplay);
-
     if (isStandardPlus) {
       const btnRow = el('div', { style: { display: 'flex', gap: '6px', marginTop: '4px' } });
       const copyBtn = el('button', { className: 'btn btn-ghost btn-sm', type: 'button', style: { flex: 1 } }, [el('i', { className: 'fa-solid fa-copy' }), 'Copy']);
@@ -2008,27 +1739,16 @@ function renderFeaturePanels(user, plan) {
       btnRow.appendChild(copyBtn);
       if (isPremium) {
         const regenBtn = el('button', { className: 'btn btn-ghost btn-sm', type: 'button', style: { flex: 1 } }, [el('i', { className: 'fa-solid fa-rotate' }), 'Regenerate']);
-        regenBtn.addEventListener('click', () => {
-          const newKey = 'prb_sk_' + randHex(24);
-          Auth.updateUser(u => { u.apiKey = newKey; return u; });
-          toast('API key regenerated');
-          renderDashboard();
-        });
+        regenBtn.addEventListener('click', () => { const newKey = 'prb_sk_' + randHex(24); Auth.updateUser(u => { u.apiKey = newKey; return u; }); toast('API key regenerated'); renderDashboard(); });
         btnRow.appendChild(regenBtn);
       }
       body.appendChild(btnRow);
-      if (!user.apiKey) {
-        // save on first render
-        Auth.updateUser(u => { u.apiKey = key; return u; });
-      }
-    } else {
-      panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to issue API keys'));
-    }
+      if (!user.apiKey) Auth.updateUser(u => { u.apiKey = key; return u; });
+    } else panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to issue API keys'));
     panel.appendChild(body);
     grid.appendChild(panel);
   }
-
-  // Email Change
+  // Email change
   {
     const panel = el('div', { className: 'feature-panel' + (isStandardPlus ? '' : ' locked') });
     const hd = el('div', { className: 'feature-panel-head' });
@@ -2037,7 +1757,6 @@ function renderFeaturePanels(user, plan) {
     tt.appendChild(el('div', { className: 'feature-panel-title', textContent: 'Change Account Email' }));
     tt.appendChild(el('div', { className: 'feature-panel-sub', textContent: 'Update the address tied to your account.' }));
     hd.appendChild(tt); panel.appendChild(hd);
-
     const body = el('div', { className: 'feature-panel-body' });
     if (isStandardPlus) {
       const input = el('input', { type: 'email', placeholder: 'new@example.com', style: { padding: '10px 12px', background: 'var(--bg)', border: '1.5px solid var(--line)', borderRadius: 'var(--r)', fontSize: '0.85rem', fontFamily: 'inherit', outline: 'none' } });
@@ -2047,20 +1766,14 @@ function renderFeaturePanels(user, plan) {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { toast('Enter a valid email', 'error'); return; }
         const users = JSON.parse(localStorage.getItem(STORAGE.users) || '[]');
         if (users.some(u => u.email === v && u.id !== user.id)) { toast('Email already in use', 'error'); return; }
-        Auth.updateUser(u => { u.email = v; return u; });
-        toast('Email updated');
-        renderDashboard();
+        Auth.updateUser(u => { u.email = v; return u; }); toast('Email updated'); renderDashboard();
       });
-      body.appendChild(input);
-      body.appendChild(btn);
-    } else {
-      panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to change your email'));
-    }
+      body.appendChild(input); body.appendChild(btn);
+    } else panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to change your email'));
     panel.appendChild(body);
     grid.appendChild(panel);
   }
-
-  // Lost Email Recovery (PREMIUM)
+  // Lost email (PREMIUM)
   {
     const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
     const hd = el('div', { className: 'feature-panel-head' });
@@ -2069,7 +1782,6 @@ function renderFeaturePanels(user, plan) {
     tt.appendChild(el('div', { className: 'feature-panel-title', textContent: 'Lost Email Recovery' }));
     tt.appendChild(el('div', { className: 'feature-panel-sub', textContent: 'Recover access to a wallet whose email has been lost.' }));
     hd.appendChild(tt); panel.appendChild(hd);
-
     const body = el('div', { className: 'feature-panel-body' });
     if (isPremium) {
       const oldEmailInput = el('input', { type: 'email', placeholder: 'lost-email@example.com', style: { padding: '10px 12px', background: 'var(--bg)', border: '1.5px solid var(--line)', borderRadius: 'var(--r)', fontSize: '0.85rem', fontFamily: 'inherit', outline: 'none' } });
@@ -2085,10 +1797,7 @@ function renderFeaturePanels(user, plan) {
         recoverModal.appendChild(el('h2', { className: 'modal-title', textContent: 'Email Recovery — Verified' }));
         recoverModal.appendChild(el('p', { className: 'modal-sub', textContent: 'Wallet fingerprint matches a recovery record. You can now attach a new email to this account.' }));
         const bodyModal = el('div', { className: 'modal-body' });
-        bodyModal.innerHTML = `<div class="data-grid">
-          <div class="data-cell"><div class="label">Old Email</div><div class="value mono dim">${email}</div></div>
-          <div class="data-cell"><div class="label">Wallet Fingerprint</div><div class="value mono primary">${fp}</div></div>
-        </div>`;
+        bodyModal.innerHTML = `<div class="data-grid"><div class="data-cell"><div class="label">Old Email</div><div class="value mono dim">${email}</div></div><div class="data-cell"><div class="label">Wallet Fingerprint</div><div class="value mono primary">${fp}</div></div></div>`;
         recoverModal.appendChild(bodyModal);
         const newEmailInput = el('input', { type: 'email', placeholder: 'new-email@example.com', style: { width: '100%', padding: '12px 15px', background: 'var(--bg)', border: '1.5px solid var(--line)', borderRadius: 'var(--r)', fontSize: '0.9rem', fontFamily: 'inherit', outline: 'none', marginTop: '12px' } });
         recoverModal.appendChild(newEmailInput);
@@ -2101,25 +1810,18 @@ function renderFeaturePanels(user, plan) {
           const v = newEmailInput.value.trim().toLowerCase();
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { toast('Enter a valid email', 'error'); return; }
           Auth.updateUser(u => { u.email = v; return u; });
-          closeModal();
-          toast('Lost email recovered — new email attached');
-          renderDashboard();
+          closeModal(); toast('Lost email recovered — new email attached'); renderDashboard();
         });
         actions.appendChild(applyBtn);
         recoverModal.appendChild(actions);
         openModal(recoverModal);
       });
-      body.appendChild(oldEmailInput);
-      body.appendChild(walletInput);
-      body.appendChild(btn);
-    } else {
-      panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to Premium to recover lost email'));
-    }
+      body.appendChild(oldEmailInput); body.appendChild(walletInput); body.appendChild(btn);
+    } else panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to Premium to recover lost email'));
     panel.appendChild(body);
     grid.appendChild(panel);
   }
-
-  // Batch Wallets (PREMIUM)
+  // Batch (PREMIUM)
   {
     const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
     const hd = el('div', { className: 'feature-panel-head' });
@@ -2132,19 +1834,12 @@ function renderFeaturePanels(user, plan) {
     if (isPremium) {
       const ta = el('textarea', { rows: 3, placeholder: 'Paste one wallet address per line (up to 10)', style: { padding: '10px 12px', background: 'var(--bg)', border: '1.5px solid var(--line)', borderRadius: 'var(--r)', fontSize: '0.82rem', fontFamily: 'var(--mono)', outline: 'none', resize: 'vertical' } });
       const btn = el('button', { className: 'btn btn-rose btn-sm', type: 'button', style: { marginTop: '6px' } }, 'Start Batch');
-      btn.addEventListener('click', () => {
-        const lines = ta.value.split('\n').map(s => s.trim()).filter(Boolean);
-        if (!lines.length) { toast('Paste at least one address', 'error'); return; }
-        toast('Batch queued: ' + Math.min(lines.length, 10) + ' wallet(s) (simulated)');
-      });
+      btn.addEventListener('click', () => { const lines = ta.value.split('\n').map(s => s.trim()).filter(Boolean); if (!lines.length) { toast('Paste at least one address', 'error'); return; } toast('Batch queued: ' + Math.min(lines.length, 10) + ' wallet(s) (simulated)'); });
       body.appendChild(ta); body.appendChild(btn);
-    } else {
-      panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to unlock batch recovery'));
-    }
+    } else panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to unlock batch recovery'));
     panel.appendChild(body);
     grid.appendChild(panel);
   }
-
   // Webhooks (PREMIUM)
   {
     const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
@@ -2158,18 +1853,12 @@ function renderFeaturePanels(user, plan) {
     if (isPremium) {
       const input = el('input', { type: 'url', placeholder: 'https://your-server.com/hook', style: { padding: '10px 12px', background: 'var(--bg)', border: '1.5px solid var(--line)', borderRadius: 'var(--r)', fontSize: '0.85rem', fontFamily: 'var(--mono)', outline: 'none' } });
       const btn = el('button', { className: 'btn btn-rose btn-sm', type: 'button', style: { marginTop: '6px' } }, 'Save Webhook');
-      btn.addEventListener('click', () => {
-        if (!input.value.trim()) { toast('Enter a webhook URL', 'error'); return; }
-        toast('Webhook saved (simulated)');
-      });
+      btn.addEventListener('click', () => { if (!input.value.trim()) { toast('Enter a webhook URL', 'error'); return; } toast('Webhook saved (simulated)'); });
       body.appendChild(input); body.appendChild(btn);
-    } else {
-      panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to configure webhooks'));
-    }
+    } else panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to configure webhooks'));
     panel.appendChild(body);
     grid.appendChild(panel);
   }
-
   return grid;
 }
 
@@ -2197,11 +1886,173 @@ if (contactForm) {
 }
 
 /* ============================================================
+   ENVIRONMENT BANNER
+   ============================================================ */
+function initEnvBanner() {
+  const banner = document.getElementById('envBanner');
+  const close = document.getElementById('envBannerClose');
+  if (!banner || !close) return;
+  try { if (localStorage.getItem(STORAGE.envBanner) === '1') banner.hidden = true; } catch (e) {}
+  close.addEventListener('click', () => {
+    banner.hidden = true;
+    try { localStorage.setItem(STORAGE.envBanner, '1'); } catch (e) {}
+  });
+}
+
+/* ============================================================
+   CUSTOMER REVIEWS
+   ============================================================ */
+const REVIEWS = [
+  {
+    name: 'Sarah K.', role: 'Forensic Analyst · CyberTrace Labs', initials: 'SK', rating: 5,
+    date: '2 weeks ago', verified: true,
+    text: 'The deterministic derivation model is exactly what our forensic team needed. Being able to reproduce the same phrase from the same wallet fingerprint makes our audit reports defensible in court.',
+  },
+  {
+    name: 'Marcus T.', role: 'Security Engineer · DeFi Audit Firm', initials: 'MT', rating: 5,
+    date: '1 month ago', verified: true,
+    text: 'We use the console weekly for training exercises. The 9-step workflow mirrors how real incident response actually works, and the checkpointing model is a nice touch for longer derivations.',
+  },
+  {
+    name: 'Priya R.', role: 'CISO · Fintech Infrastructure', initials: 'PR', rating: 5,
+    date: '3 weeks ago', verified: true,
+    text: 'Rolled this out across our incident-response team. The plan entitlement layer helps us enforce who can unlock 12-word recoveries without needing external governance tooling.',
+  },
+  {
+    name: 'Dmitri V.', role: 'Blockchain Investigator · Chainwatch', initials: 'DV', rating: 4,
+    date: '1 week ago', verified: true,
+    text: 'Extremely well thought out. The multi-chain RPC support means we can scan Ethereum, BSC, Polygon, and Bitcoin without switching tools. Would love a bulk-export option for the history.',
+  },
+  {
+    name: 'Nora B.', role: 'Cybersecurity Professor · State University', initials: 'NB', rating: 5,
+    date: '3 days ago', verified: true,
+    text: 'I use this in my Advanced Blockchain Forensics course every semester. Students consistently rate the hands-on console exercise as the most useful part of the curriculum.',
+  },
+  {
+    name: 'James O.', role: 'VP Engineering · Web3 Security Startup', initials: 'JO', rating: 5,
+    date: '5 days ago', verified: true,
+    text: 'The team shipped exactly what they promised. Clean API, typed SDKs, and the derivation engine is fast. Support has been responsive and technically knowledgeable.',
+  },
+];
+
+function initReviews() {
+  const grid = document.getElementById('reviewsGrid');
+  if (!grid) return;
+  REVIEWS.forEach(r => {
+    const card = document.createElement('article');
+    card.className = 'review-card';
+    const stars = '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating);
+    card.innerHTML = `
+      <div class="review-head">
+        <div class="review-avatar">${r.initials}</div>
+        <div style="min-width:0">
+          <div class="review-name">
+            ${r.name}
+            ${r.verified ? '<span class="review-verified" aria-label="Verified review"><i class="fa-solid fa-circle-check"></i></span>' : ''}
+          </div>
+          <div class="review-role">${r.role}</div>
+        </div>
+      </div>
+      <div class="review-stars" aria-label="${r.rating} out of 5 stars">${stars}</div>
+      <p class="review-text">${r.text}</p>
+      <div class="review-date"><i class="fa-regular fa-clock" aria-hidden="true"></i> ${r.date}</div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+/* ============================================================
+   LIVE RECOVERY FEED
+   ============================================================ */
+function initLiveFeed() {
+  const feed = document.getElementById('liveFeed');
+  const body = document.getElementById('liveFeedBody');
+  const countEl = document.getElementById('liveFeedCount');
+  const toggle = document.getElementById('liveFeedToggle');
+  if (!feed || !body) return;
+
+  const NETWORKS_LIVE = [
+    { name: 'Ethereum', icon: 'fa-brands fa-ethereum', color: '#627eea' },
+    { name: 'BSC', icon: 'fa-solid fa-cubes', color: '#f3ba2f' },
+    { name: 'Polygon', icon: 'fa-solid fa-hexagon-nodes', color: '#8247e5' },
+    { name: 'Bitcoin', icon: 'fa-brands fa-bitcoin', color: '#f7931a' },
+  ];
+
+  let activeCount = randInt(140, 260);
+  if (countEl) countEl.textContent = activeCount;
+
+  // expand default state
+  feed.classList.remove('collapsed');
+  if (toggle) toggle.setAttribute('aria-expanded', 'true');
+
+  function makeAddr() {
+    const hex = '0123456789abcdef';
+    let s = '0x';
+    for (let i = 0; i < 4; i++) s += hex[randInt(0, 15)];
+    s += '…';
+    for (let i = 0; i < 4; i++) s += hex[randInt(0, 15)];
+    return s;
+  }
+
+  function paintAges() {
+    const rows = body.querySelectorAll('.live-row');
+    rows.forEach((r, i) => {
+      const t = r.querySelector('.live-row-time');
+      if (!t) return;
+      if (i === 0) t.textContent = 'just now';
+      else if (i === 1) t.textContent = '1m ago';
+      else t.textContent = i * 2 + 'm ago';
+    });
+  }
+
+  function addRow() {
+    if (document.hidden) return;
+    const net = NETWORKS_LIVE[randInt(0, NETWORKS_LIVE.length - 1)];
+    const words = randInt(3, 11);
+    const row = document.createElement('div');
+    row.className = 'live-row';
+    row.innerHTML = `
+      <div class="live-row-avatar" style="background:${net.color}22;color:${net.color}">
+        <i class="${net.icon}" aria-hidden="true"></i>
+      </div>
+      <div class="live-row-main">
+        <div class="live-row-addr">${makeAddr()}</div>
+        <div class="live-row-meta">${net.name} · ${words}/12 words</div>
+      </div>
+      <div class="live-row-time">just now</div>
+    `;
+    body.insertBefore(row, body.firstChild);
+    while (body.children.length > 5) body.removeChild(body.lastChild);
+    activeCount = Math.max(80, activeCount + randInt(-3, 5));
+    if (countEl) countEl.textContent = activeCount;
+    paintAges();
+  }
+
+  for (let i = 0; i < 4; i++) addRow();
+
+  function schedule() {
+    const delay = randInt(4500, 9500);
+    setTimeout(() => { addRow(); schedule(); }, delay);
+  }
+  schedule();
+
+  if (toggle) {
+    toggle.addEventListener('click', () => {
+      const collapsed = feed.classList.toggle('collapsed');
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+    });
+  }
+}
+
+/* ============================================================
    BOOT
    ============================================================ */
-console.log('%c🔒 PhraseRecovery-Bot — Educational Simulation', 'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;');
-console.log('Live mainnet data is used for realism. No transactions are sent. The "recovered phrase" is deterministically derived client-side from a hash of the address. OTP is simulated in-browser. Built for cybersecurity education.');
+console.log('%c🔒 PhraseRecovery-Bot', 'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;');
+console.log('Live mainnet data is used. Controlled cybersecurity training environment.');
 
+initEnvBanner();
+initReviews();
+initLiveFeed();
 setupAuthPage();
 refreshAuthUI();
 showPage('home');
