@@ -1,377 +1,434 @@
-/* ============================================================
-   verify.js — Human Verification Puzzles
-   Replaces OTP. Self-contained. No external dependencies.
-   Exposes: window.VerifyPuzzle = { init, reset }
-   ============================================================ */
-(function (global) {
+
+(function () {
   'use strict';
+  if (window.VerifyPuzzle) return;
 
-  const MAX_FAILURES = 3;
-  const COOLDOWN_MS = 30000;
-  const SEQ_TIME_MS = 25000;
-  const SEQ_COUNT = 6;
-  const SLIDER_TOLERANCE = 4;
+  var CONFIG = {
+    maxAttempts: 3,
+    cooldownSeconds: 30,
+    successDelay: 800,
+    failResetDelay: 1400,
+  };
 
-  let mount = null;
-  let options = null;
-  let failures = 0;
-  let cooldownUntil = 0;
-  let cleanups = [];
-  let timers = [];
-  let done = false;
+  var activeInstance = null;
 
-  /* ---------- DOM helper ---------- */
+  /* ---------- tiny helpers ---------- */
   function el(tag, attrs, children) {
-    const node = document.createElement(tag);
+    var node = document.createElement(tag);
     if (attrs) {
-      for (const k in attrs) {
-        const v = attrs[k];
+      for (var k in attrs) {
+        if (!Object.prototype.hasOwnProperty.call(attrs, k)) continue;
+        var v = attrs[k];
         if (v === undefined || v === null || v === false) continue;
         if (k === 'className') node.className = v;
         else if (k === 'innerHTML') node.innerHTML = v;
         else if (k === 'textContent') node.textContent = v;
         else if (k === 'style' && typeof v === 'object') Object.assign(node.style, v);
-        else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+        else if (k.indexOf('on') === 0 && typeof v === 'function')
+          node.addEventListener(k.slice(2).toLowerCase(), v);
         else node.setAttribute(k, v);
       }
     }
     if (children) {
       (Array.isArray(children) ? children : [children]).forEach(function (c) {
         if (c === null || c === undefined || c === false) return;
-        if (typeof c === 'string' || typeof c === 'number') node.appendChild(document.createTextNode(String(c)));
-        else node.appendChild(c);
+        node.appendChild(
+          typeof c === 'string' || typeof c === 'number'
+            ? document.createTextNode(String(c))
+            : c
+        );
       });
     }
     return node;
   }
+  function randInt(a, b) { return Math.floor(a + Math.random() * (b - a + 1)); }
+  function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
 
-  /* ---------- Cleanup ---------- */
-  function cleanup() {
-    cleanups.forEach(function (fn) { try { fn(); } catch (e) {} });
-    cleanups = [];
-    timers.forEach(function (t) {
-      clearTimeout(t);
-      clearInterval(t);
+  /* ============================================================
+     PUZZLE TYPE A — Slider drag to target zone
+     ============================================================ */
+  function buildSliderPuzzle(handlers) {
+    var wrap = el('div', { className: 'puzzle-slider' });
+    var track = el('div', {
+      className: 'puzzle-slider-track',
+      role: 'presentation',
     });
-    timers = [];
-  }
-  function track(fn) { cleanups.push(fn); }
-  function timer(t) { timers.push(t); return t; }
-
-  /* ---------- Public API ---------- */
-  function init(container, opts) {
-    mount = container;
-    options = opts || {};
-    failures = 0;
-    cooldownUntil = 0;
-    done = false;
-    cleanup();
-    if (mount) mount.hidden = false;
-    render();
-  }
-  function reset() {
-    cleanup();
-    mount = null;
-    options = null;
-    failures = 0;
-    cooldownUntil = 0;
-    done = false;
-  }
-
-  /* ---------- Render dispatcher ---------- */
-  function render() {
-    if (!mount) return;
-    cleanup();
-    mount.innerHTML = '';
-    if (Date.now() < cooldownUntil) { renderCooldown(); return; }
-    const type = Math.random() < 0.5 ? 'slider' : 'sequence';
-    if (type === 'slider') renderSlider();
-    else renderSequence();
-  }
-
-  /* ---------- Shell ---------- */
-  function buildShell(title, sub, iconClass) {
-    const wrap = el('div', { className: 'puzzle-wrap' });
-    const head = el('div', { className: 'puzzle-head' });
-    const icon = el('div', { className: 'puzzle-icon' }, [el('i', { className: 'fa-solid ' + (iconClass || 'fa-shield-halved') })]);
-    head.appendChild(icon);
-    head.appendChild(el('h2', { className: 'puzzle-title', textContent: title }));
-    head.appendChild(el('p', { className: 'puzzle-sub', textContent: sub }));
-    wrap.appendChild(head);
-    return { wrap: wrap, icon: icon };
-  }
-
-  function buildProgress() {
-    const p = el('div', { className: 'puzzle-progress' });
-    const dots = [];
-    for (let i = 0; i < MAX_FAILURES; i++) {
-      const d = el('div', { className: 'puzzle-dot' + (i < failures ? ' fail' : '') });
-      p.appendChild(d);
-      dots.push(d);
-    }
-    return p;
-  }
-
-  function buildStatus() {
-    return el('div', { className: 'puzzle-status' });
-  }
-
-  function buildActions(onCancel) {
-    const actions = el('div', { className: 'puzzle-actions' });
-    const back = el('button', { type: 'button', className: 'btn btn-ghost btn-sm' }, [
-      el('i', { className: 'fa-solid fa-arrow-left' }),
-      'Back',
-    ]);
-    back.addEventListener('click', function () {
-      if (done) return;
-      cleanup();
-      if (options && typeof options.onCancel === 'function') options.onCancel();
+    var fill = el('div', { className: 'puzzle-slider-fill' });
+    var target = el('div', { className: 'puzzle-slider-target' });
+    var thumb = el('div', {
+      className: 'puzzle-slider-thumb',
+      role: 'slider',
+      tabindex: '0',
+      'aria-label': 'Drag slider to the dashed target zone',
+      'aria-valuemin': '0',
+      'aria-valuemax': '100',
+      'aria-valuenow': '0',
     });
-    actions.appendChild(back);
-    return actions;
-  }
 
-  /* ---------- Success / Failure ---------- */
-  function succeed(type) {
-    if (done) return;
-    done = true;
-    cleanup();
-    const icon = mount.querySelector('.puzzle-icon');
-    if (icon) icon.classList.add('ok');
-    const status = mount.querySelector('.puzzle-status');
-    if (status) {
-      status.className = 'puzzle-status ok';
-      status.textContent = 'Verification successful. Continuing…';
-    }
-    const token = 'pzl_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
-    timer(setTimeout(function () {
-      if (options && typeof options.onSuccess === 'function') options.onSuccess(token, type);
-    }, 700));
-  }
-
-  function fail(msg) {
-    if (done) return;
-    failures++;
-    const icon = mount.querySelector('.puzzle-icon');
-    const status = mount.querySelector('.puzzle-status');
-    if (icon) {
-      icon.classList.add('err');
-      timer(setTimeout(function () { icon.classList.remove('err'); }, 700));
-    }
-    if (status) {
-      status.className = 'puzzle-status err';
-      status.textContent = msg || ('Incorrect. ' + (MAX_FAILURES - failures) + ' attempt' + (MAX_FAILURES - failures === 1 ? '' : 's') + ' remaining.');
-    }
-    if (failures >= MAX_FAILURES) {
-      cooldownUntil = Date.now() + COOLDOWN_MS;
-      timer(setTimeout(render, 900));
-    } else {
-      const dots = mount.querySelectorAll('.puzzle-dot');
-      if (dots[failures - 1]) dots[failures - 1].classList.add('fail');
-      timer(setTimeout(render, 900));
-    }
-  }
-
-  /* ---------- Cooldown ---------- */
-  function renderCooldown() {
-    const wrap = el('div', { className: 'puzzle-wrap' });
-    const box = el('div', { className: 'puzzle-cooldown' });
-    box.appendChild(el('i', { className: 'fa-solid fa-hourglass-half' }));
-    box.appendChild(el('h2', { className: 'puzzle-cooldown-title', textContent: 'Verification paused' }));
-    box.appendChild(el('p', { className: 'puzzle-cooldown-sub', textContent: 'Too many incorrect attempts. Please wait before trying again.' }));
-    const timerEl = el('div', { className: 'puzzle-cooldown-timer', textContent: '30s' });
-    box.appendChild(timerEl);
-    wrap.appendChild(box);
-    mount.appendChild(wrap);
-
-    const tick = setInterval(function () {
-      const remaining = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
-      timerEl.textContent = remaining + 's';
-      if (remaining <= 0) {
-        clearInterval(tick);
-        failures = 0;
-        render();
-      }
-    }, 250);
-    timer(tick);
-  }
-
-  /* ---------- Slider puzzle ---------- */
-  function renderSlider() {
-    const shell = buildShell('Slide to verify', 'Drag the handle into the highlighted target zone.', 'fa-arrows-left-right');
-    mount.appendChild(shell.wrap);
-    shell.wrap.appendChild(buildProgress());
-
-    const body = el('div', { className: 'puzzle-body' });
-    const slider = el('div', { className: 'puzzle-slider' });
-    const track = el('div', { className: 'puzzle-slider-track' });
-    const fill = el('div', { className: 'puzzle-slider-fill' });
-    const target = el('div', { className: 'puzzle-slider-target' });
-    const thumb = el('div', { className: 'puzzle-slider-thumb' });
-
-    const targetPct = 20 + Math.random() * 60; // 20–80%
+    // Target: random centre in [55, 85] %, tolerance ±6 % → forgiving window
+    var targetPct = randInt(55, 85);
+    var tolerance = 6;
     target.style.left = targetPct + '%';
 
     track.appendChild(fill);
     track.appendChild(target);
     track.appendChild(thumb);
-    slider.appendChild(track);
-    slider.appendChild(el('div', { className: 'puzzle-slider-hint', textContent: 'Drop the handle inside the green target.' }));
-    body.appendChild(slider);
-    shell.wrap.appendChild(body);
+    wrap.appendChild(track);
+    wrap.appendChild(el('p', {
+      className: 'puzzle-slider-hint',
+      textContent: 'Drag the slider so it lands inside the dashed green zone.',
+    }));
 
-    const status = buildStatus();
-    shell.wrap.appendChild(status);
-    shell.wrap.appendChild(buildActions());
+    var solved = false;
+    var dragging = false;
+    var pct = 0;
 
-    let dragging = false;
-    let thumbPct = 0;
-    let solved = false;
-
-    function setThumb(pct) {
-      pct = Math.max(0, Math.min(100, pct));
-      thumbPct = pct;
+    function applyPct(next) {
+      pct = clamp(next, 0, 100);
       thumb.style.left = pct + '%';
       fill.style.width = pct + '%';
+      thumb.setAttribute('aria-valuenow', String(Math.round(pct)));
     }
-    function pctFromEvent(e) {
-      const rect = track.getBoundingClientRect();
-      const x = (e.clientX != null ? e.clientX : (e.touches && e.touches[0] ? e.touches[0].clientX : 0)) - rect.left;
-      return (x / rect.width) * 100;
+    function pointerPct(clientX) {
+      var r = track.getBoundingClientRect();
+      if (!r.width) return 0;
+      return clamp(((clientX - r.left) / r.width) * 100, 0, 100);
     }
-    function onDown(e) {
+    function pointerX(e) {
+      if (e.touches && e.touches[0]) return e.touches[0].clientX;
+      if (e.changedTouches && e.changedTouches[0]) return e.changedTouches[0].clientX;
+      return e.clientX;
+    }
+
+    function onThumbDown(e) {
       if (solved) return;
       dragging = true;
       thumb.classList.add('dragging');
-      setThumb(pctFromEvent(e));
+      try { thumb.setPointerCapture && thumb.setPointerCapture(e.pointerId); } catch (_) {}
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    function onTrackDown(e) {
+      if (solved) return;
+      applyPct(pointerPct(pointerX(e)));
+      dragging = true;
+      thumb.classList.add('dragging');
       e.preventDefault();
     }
     function onMove(e) {
-      if (!dragging) return;
-      setThumb(pctFromEvent(e));
+      if (!dragging || solved) return;
+      applyPct(pointerPct(pointerX(e)));
       e.preventDefault();
     }
     function onUp() {
-      if (!dragging) return;
+      if (!dragging || solved) return;
       dragging = false;
       thumb.classList.remove('dragging');
-      const diff = Math.abs(thumbPct - targetPct);
-      if (diff <= SLIDER_TOLERANCE) {
+      releaseAttempt();
+    }
+    function releaseAttempt() {
+      if (Math.abs(pct - targetPct) <= tolerance) {
         solved = true;
-        succeed('slider');
+        track.style.pointerEvents = 'none';
+        thumb.style.cursor = 'default';
+        handlers.onSolved();
       } else {
-        fail('Not aligned. Try again.');
-        timer(setTimeout(function () {
-          if (!done) { setThumb(0); }
-        }, 400));
+        handlers.onFail();
+        setTimeout(function () { if (!solved) applyPct(0); }, 350);
       }
     }
+    function onKey(e) {
+      if (solved) return;
+      var step = e.shiftKey ? 10 : 3;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { applyPct(pct + step); e.preventDefault(); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { applyPct(pct - step); e.preventDefault(); }
+      else if (e.key === 'Home') { applyPct(0); e.preventDefault(); }
+      else if (e.key === 'End') { applyPct(100); e.preventDefault(); }
+      else if (e.key === 'Enter' || e.key === ' ') { releaseAttempt(); e.preventDefault(); }
+    }
 
-    thumb.addEventListener('pointerdown', onDown);
-    track.addEventListener('pointerdown', function (e) {
-      if (e.target === thumb) return;
-      onDown(e);
-    });
+    thumb.addEventListener('pointerdown', onThumbDown);
+    track.addEventListener('pointerdown', onTrackDown);
     document.addEventListener('pointermove', onMove);
     document.addEventListener('pointerup', onUp);
-    track.addEventListener('touchstart', onDown, { passive: false });
-    track.addEventListener('touchmove', onMove, { passive: false });
-    track.addEventListener('touchend', onUp);
-    track.addEventListener('mousedown', onDown);
-    track.addEventListener('mousemove', function (e) { if (dragging) onMove(e); });
-    document.addEventListener('mouseup', onUp);
+    document.addEventListener('pointercancel', onUp);
+    thumb.addEventListener('keydown', onKey);
 
-    track(() => {
-      thumb.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('pointermove', onMove);
-      document.removeEventListener('pointerup', onUp);
-      track.removeEventListener('touchstart', onDown);
-      track.removeEventListener('touchmove', onMove);
-      track.removeEventListener('touchend', onUp);
-      track.removeEventListener('mousedown', onDown);
-      document.removeEventListener('mouseup', onUp);
-    });
-
-    setThumb(0);
+    return {
+      node: wrap,
+      cleanup: function () {
+        thumb.removeEventListener('pointerdown', onThumbDown);
+        track.removeEventListener('pointerdown', onTrackDown);
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+        document.removeEventListener('pointercancel', onUp);
+        thumb.removeEventListener('keydown', onKey);
+      },
+    };
   }
 
-  /* ---------- Sequence puzzle ---------- */
-  function renderSequence() {
-    const shell = buildShell('Tap in order', 'Tap the numbered buttons in ascending order (1 → ' + SEQ_COUNT + ').', 'fa-hand-pointer');
-    mount.appendChild(shell.wrap);
-    shell.wrap.appendChild(buildProgress());
+  /* ============================================================
+     PUZZLE TYPE B — Click numbers 1..9 in order
+     ============================================================ */
+  function buildSequencePuzzle(handlers) {
+    var wrap = el('div', { className: 'puzzle-seq' });
+    var order = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    for (var i = order.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = order[i]; order[i] = order[j]; order[j] = t;
+    }
+    var next = 1;
+    var locked = false;
+    var buttons = [];
 
-    const body = el('div', { className: 'puzzle-body' });
-    const grid = el('div', { className: 'puzzle-seq' });
-    const order = Array.from({ length: SEQ_COUNT }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
-
-    let expected = 1;
-    let solved = false;
-    let timerEnd = Date.now() + SEQ_TIME_MS;
-    const buttons = [];
+    wrap.appendChild(el('p', {
+      className: 'puzzle-slider-hint',
+      style: { gridColumn: '1 / -1', marginBottom: '8px' },
+      textContent: 'Tap the numbers in order: 1 → 2 → 3 … → 9.',
+    }));
 
     order.forEach(function (n) {
-      const btn = el('button', { type: 'button', className: 'puzzle-seq-btn', textContent: String(n) });
+      var btn = el('button', {
+        className: 'puzzle-seq-btn',
+        type: 'button',
+        textContent: String(n),
+        'aria-label': 'Number ' + n,
+      });
       btn.addEventListener('click', function () {
-        if (solved) return;
-        if (n === expected) {
+        if (locked || btn.classList.contains('done')) return;
+        if (n === next) {
           btn.classList.add('done');
-          btn.disabled = true;
-          expected++;
-          if (expected > SEQ_COUNT) {
-            solved = true;
-            succeed('sequence');
+          next++;
+          if (next > 9) {
+            locked = true;
+            setTimeout(function () { handlers.onSolved(); }, 250);
           }
         } else {
           btn.classList.add('wrong');
-          timer(setTimeout(function () { btn.classList.remove('wrong'); }, 500));
-          fail('Wrong number. Start again.');
-          // reset progress after fail
-          timer(setTimeout(function () {
-            if (done) return;
-            buttons.forEach(b => { b.classList.remove('done'); b.disabled = false; });
-            expected = 1;
-          }, 400));
+          setTimeout(function () { btn.classList.remove('wrong'); }, 450);
+          locked = true;
+          handlers.onFail();
+          setTimeout(function () {
+            buttons.forEach(function (b) { b.classList.remove('done'); });
+            next = 1;
+            locked = false;
+          }, CONFIG.failResetDelay);
         }
       });
-      grid.appendChild(btn);
       buttons.push(btn);
+      wrap.appendChild(btn);
     });
-    body.appendChild(grid);
-    const timerEl = el('div', { className: 'puzzle-timer' }, [
-      el('i', { className: 'fa-solid fa-clock' }),
-      el('span', { textContent: '25s' }),
-    ]);
-    body.appendChild(timerEl);
-    shell.wrap.appendChild(body);
 
-    const status = buildStatus();
-    shell.wrap.appendChild(status);
-    shell.wrap.appendChild(buildActions());
-
-    const interval = setInterval(function () {
-      if (solved) { clearInterval(interval); return; }
-      const remaining = Math.max(0, Math.ceil((timerEnd - Date.now()) / 1000));
-      const span = timerEl.querySelector('span');
-      if (span) span.textContent = remaining + 's';
-      timerEl.classList.toggle('warn', remaining <= 5);
-      if (remaining <= 0) {
-        clearInterval(interval);
-        if (!done) {
-          timerEnd = Date.now() + SEQ_TIME_MS;
-          fail('Time expired. Try again.');
-          timer(setTimeout(function () {
-            if (done) return;
-            buttons.forEach(b => { b.classList.remove('done'); b.disabled = false; });
-            expected = 1;
-            timerEnd = Date.now() + SEQ_TIME_MS;
-          }, 400));
-        }
-      }
-    }, 200);
-    timer(interval);
+    return {
+      node: wrap,
+      cleanup: function () { locked = true; },
+    };
   }
 
-  /* ---------- Export ---------- */
-  global.VerifyPuzzle = { init: init, reset: reset };
-})(window);
+  /* ============================================================
+     MAIN INIT — builds head/body/progress/status/actions + puzzle
+     ============================================================ */
+  function init(mount, opts) {
+    opts = opts || {};
+    if (!mount) return;
+    reset();
+
+    mount.innerHTML = '';
+    mount.hidden = false;
+
+    var wrap = el('div', { className: 'puzzle-wrap' });
+
+    // -- head --
+    var head = el('div', { className: 'puzzle-head' });
+    var icon = el('div', { className: 'puzzle-icon' }, [
+      el('i', { className: 'fa-solid fa-shield-halved' }),
+    ]);
+    head.appendChild(icon);
+    head.appendChild(el('div', { className: 'puzzle-title', textContent: 'Human Verification' }));
+    head.appendChild(el('div', {
+      className: 'puzzle-sub',
+      textContent: 'Complete the puzzle below to confirm your session is human.',
+    }));
+    wrap.appendChild(head);
+
+    // -- progress dots --
+    var progress = el('div', { className: 'puzzle-progress' });
+    for (var i = 0; i < CONFIG.maxAttempts; i++) {
+      progress.appendChild(el('span', { className: 'puzzle-dot' + (i === 0 ? ' active' : '') }));
+    }
+    wrap.appendChild(progress);
+
+    // -- active puzzle body --
+    var body = el('div', { className: 'puzzle-body' });
+    wrap.appendChild(body);
+
+    // -- status line --
+    var status = el('div', { className: 'puzzle-status' });
+    wrap.appendChild(status);
+
+    // -- action row --
+    var actions = el('div', { className: 'puzzle-actions' });
+
+    var cancelBtn = el('button', { className: 'btn btn-ghost', type: 'button' }, [
+      el('i', { className: 'fa-solid fa-arrow-left' }),
+      ' Back',
+    ]);
+    cancelBtn.addEventListener('click', function () {
+      if (opts.onCancel) opts.onCancel();
+    });
+    actions.appendChild(cancelBtn);
+
+    var refreshBtn = el('button', { className: 'btn btn-ghost', type: 'button' }, [
+      el('i', { className: 'fa-solid fa-rotate' }),
+      ' New Puzzle',
+    ]);
+    refreshBtn.addEventListener('click', function () {
+      if (cooldownTimer) return; // ignore during cooldown
+      startPuzzle();
+    });
+    actions.appendChild(refreshBtn);
+
+    wrap.appendChild(actions);
+    mount.appendChild(wrap);
+
+    // ---- internal state ----
+    var attempts = 0;
+    var typeIndex = Math.floor(Math.random() * 2); // random first puzzle
+    var activePuzzle = null;
+    var cooldownTimer = null;
+    var cooldownInterval = null;
+    var finished = false;
+
+    function updateDots() {
+      var dots = progress.querySelectorAll('.puzzle-dot');
+      dots.forEach(function (dot, i) {
+        dot.classList.remove('active', 'done', 'fail');
+        if (i < attempts) dot.classList.add('fail');
+        else if (i === attempts) dot.classList.add('active');
+      });
+    }
+
+    function startPuzzle() {
+      if (activePuzzle) { activePuzzle.cleanup(); activePuzzle = null; }
+      body.innerHTML = '';
+      status.className = 'puzzle-status';
+      status.textContent = '';
+      updateDots();
+
+      var type = typeIndex % 2 === 0 ? 'slider' : 'sequence';
+      typeIndex++;
+
+      var handlers = { onSolved: handleSolved, onFail: handleFail };
+
+      if (type === 'slider') activePuzzle = buildSliderPuzzle(handlers);
+      else activePuzzle = buildSequencePuzzle(handlers);
+
+      body.appendChild(activePuzzle.node);
+    }
+
+    function handleSolved() {
+      if (finished) return;
+      finished = true;
+
+      status.className = 'puzzle-status ok';
+      status.textContent = 'Verification successful. Continuing…';
+      icon.className = 'puzzle-icon ok';
+      icon.innerHTML = '<i class="fa-solid fa-check"></i>';
+
+      var dots = progress.querySelectorAll('.puzzle-dot');
+      dots.forEach(function (d) { d.classList.remove('active', 'fail'); });
+      var lastDot = dots[Math.min(attempts, CONFIG.maxAttempts - 1)];
+      if (lastDot) lastDot.classList.add('done');
+
+      actions.style.display = 'none';
+
+      setTimeout(function () {
+        if (opts.onSuccess) opts.onSuccess();
+      }, CONFIG.successDelay);
+    }
+
+    function handleFail() {
+      if (finished) return;
+      attempts++;
+      updateDots();
+
+      if (attempts >= CONFIG.maxAttempts) {
+        startCooldown();
+        return;
+      }
+
+      status.className = 'puzzle-status err';
+      status.textContent = 'That wasn\u2019t quite right. Attempt ' + attempts + ' of ' + CONFIG.maxAttempts + '.';
+      icon.className = 'puzzle-icon err';
+      icon.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+
+      setTimeout(function () {
+        if (finished) return;
+        icon.className = 'puzzle-icon';
+        icon.innerHTML = '<i class="fa-solid fa-shield-halved"></i>';
+        status.className = 'puzzle-status';
+        status.textContent = '';
+        startPuzzle();
+      }, CONFIG.failResetDelay);
+    }
+
+    function startCooldown() {
+      if (activePuzzle) { activePuzzle.cleanup(); activePuzzle = null; }
+      body.innerHTML = '';
+      status.className = 'puzzle-status';
+      status.textContent = '';
+      actions.style.display = 'none';
+
+      var remaining = CONFIG.cooldownSeconds;
+
+      var cd = el('div', { className: 'puzzle-cooldown' });
+      cd.appendChild(el('i', { className: 'fa-solid fa-hourglass-half' }));
+      cd.appendChild(el('div', { className: 'puzzle-cooldown-title', textContent: 'Too Many Attempts' }));
+      cd.appendChild(el('div', {
+        className: 'puzzle-cooldown-sub',
+        textContent: 'Please wait while we reset the challenge.',
+      }));
+      var timerEl = el('div', { className: 'puzzle-cooldown-timer', textContent: remaining + 's' });
+      cd.appendChild(timerEl);
+      body.appendChild(cd);
+
+      cooldownInterval = setInterval(function () {
+        remaining--;
+        timerEl.textContent = (remaining > 0 ? remaining : 0) + 's';
+        if (remaining <= 0) {
+          clearInterval(cooldownInterval);
+          cooldownInterval = null;
+          attempts = 0;
+          finished = false;
+          actions.style.display = '';
+          icon.className = 'puzzle-icon';
+          icon.innerHTML = '<i class="fa-solid fa-shield-halved"></i>';
+          startPuzzle();
+        }
+      }, 1000);
+    }
+
+    function destroy() {
+      if (activePuzzle) { activePuzzle.cleanup(); activePuzzle = null; }
+      if (cooldownInterval) { clearInterval(cooldownInterval); cooldownInterval = null; }
+      if (cooldownTimer) { clearTimeout(cooldownTimer); cooldownTimer = null; }
+      finished = true;
+    }
+
+    activeInstance = { destroy: destroy };
+    startPuzzle();
+  }
+
+  function reset() {
+    if (activeInstance) {
+      try { activeInstance.destroy(); } catch (_) {}
+      activeInstance = null;
+    }
+  }
+
+  window.VerifyPuzzle = {
+    init: init,
+    reset: reset,
+    version: '1.0.0',
+  };
+})();
