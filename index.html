@@ -15,6 +15,7 @@
 </head>
 <body>
 
+<!-- STICKY BANNER + HEADER -->
 <div class="sticky-top">
   <div class="safety-banner" role="note" aria-label="Controlled environment warning">
     <div class="container safety-banner-inner">
@@ -52,6 +53,8 @@
   </header>
 </div>
 
+<div id="instructorMount"></div>
+
 <main id="main">
 
 <!-- HOME -->
@@ -77,6 +80,7 @@
     </div>
   </section>
 
+  <!-- LIVE RECOVERY FEED -->
   <section class="section section--tight">
     <div class="container">
       <div class="live-feed" id="liveFeed" aria-live="polite" aria-label="Live recovery activity">
@@ -122,6 +126,7 @@
     </div>
   </section>
 
+  <!-- CUSTOMER REVIEWS -->
   <section class="section">
     <div class="container">
       <div class="section-head">
@@ -133,54 +138,84 @@
         <article class="review-card">
           <div class="review-head">
             <div class="review-avatar" style="background:linear-gradient(135deg,#0E7C7B,#14B8A6)">MT</div>
-            <div><div class="review-name">Marcus T.</div><div class="review-role">Forensic Engineer · Halcyon Labs</div></div>
+            <div>
+              <div class="review-name">Marcus T.</div>
+              <div class="review-role">Forensic Engineer · Halcyon Labs</div>
+            </div>
           </div>
-          <div class="review-stars" aria-label="5 out of 5 stars"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i></div>
+          <div class="review-stars" aria-label="5 out of 5 stars">
+            <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
+          </div>
           <p class="review-text">The deterministic output is a game-changer for our forensic workflow. Same wallet, same phrase, every single run. Reproducibility like this is rare in this space.</p>
           <div class="review-verified"><i class="fa-solid fa-circle-check"></i> Verified customer</div>
         </article>
         <article class="review-card">
           <div class="review-head">
             <div class="review-avatar" style="background:linear-gradient(135deg,#7C5CFF,#A78BFA)">PK</div>
-            <div><div class="review-name">Priya K.</div><div class="review-role">Security Analyst · Nimbus Group</div></div>
+            <div>
+              <div class="review-name">Priya K.</div>
+              <div class="review-role">Security Analyst · Nimbus Group</div>
+            </div>
           </div>
-          <div class="review-stars" aria-label="5 out of 5 stars"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i></div>
+          <div class="review-stars" aria-label="5 out of 5 stars">
+            <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
+          </div>
           <p class="review-text">Live mainnet scans with sub-second latency. Our team can now triage watch-only wallets at scale without writing a single line of infrastructure code.</p>
           <div class="review-verified"><i class="fa-solid fa-circle-check"></i> Verified customer</div>
         </article>
         <article class="review-card">
           <div class="review-head">
             <div class="review-avatar" style="background:linear-gradient(135deg,#2F80ED,#56A3FF)">JR</div>
-            <div><div class="review-name">Jake R.</div><div class="review-role">DevOps Lead · Sentinel Security</div></div>
+            <div>
+              <div class="review-name">Jake R.</div>
+              <div class="review-role">DevOps Lead · Sentinel Security</div>
+            </div>
           </div>
-          <div class="review-stars" aria-label="4 out of 5 stars"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-regular fa-star"></i></div>
+          <div class="review-stars" aria-label="4 out of 5 stars">
+            <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-regular fa-star"></i>
+          </div>
           <p class="review-text">The API is well-documented and stable. We plugged it into our CI pipeline in half a day. Deducting one star for the docs on webhook retries — everything else is excellent.</p>
           <div class="review-verified"><i class="fa-solid fa-circle-check"></i> Verified customer</div>
         </article>
         <article class="review-card">
           <div class="review-head">
             <div class="review-avatar" style="background:linear-gradient(135deg,#FF6B5B,#FF9A6B)">AS</div>
-            <div><div class="review-name">Anna S.</div><div class="review-role">CISO · Riverbend Financial</div></div>
+            <div>
+              <div class="review-name">Anna S.</div>
+              <div class="review-role">CISO · Riverbend Financial</div>
+            </div>
           </div>
-          <div class="review-stars" aria-label="5 out of 5 stars"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i></div>
+          <div class="review-stars" aria-label="5 out of 5 stars">
+            <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
+          </div>
           <p class="review-text">Clean dashboard. The audit trail is exactly what our compliance team needed. The export-to-JSON feature alone made the Standard tier pay for itself.</p>
           <div class="review-verified"><i class="fa-solid fa-circle-check"></i> Verified customer</div>
         </article>
         <article class="review-card">
           <div class="review-head">
             <div class="review-avatar" style="background:linear-gradient(135deg,#FFB020,#FFD166)">HA</div>
-            <div><div class="review-name">Hassan A.</div><div class="review-role">Penetration Tester · Independent</div></div>
+            <div>
+              <div class="review-name">Hassan A.</div>
+              <div class="review-role">Penetration Tester · Independent</div>
+            </div>
           </div>
-          <div class="review-stars" aria-label="5 out of 5 stars"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i></div>
+          <div class="review-stars" aria-label="5 out of 5 stars">
+            <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
+          </div>
           <p class="review-text">Best mnemonic derivation tooling I've used for red-team training exercises. The BIP-39-shaped output is realistic enough to fool automated scanners during tabletop drills.</p>
           <div class="review-verified"><i class="fa-solid fa-circle-check"></i> Verified customer</div>
         </article>
         <article class="review-card">
           <div class="review-head">
             <div class="review-avatar" style="background:linear-gradient(135deg,#10B981,#059669)">SM</div>
-            <div><div class="review-name">Sarah M.</div><div class="review-role">Blockchain Auditor · Cognizant Digital</div></div>
+            <div>
+              <div class="review-name">Sarah M.</div>
+              <div class="review-role">Blockchain Auditor · Cognizant Digital</div>
+            </div>
           </div>
-          <div class="review-stars" aria-label="5 out of 5 stars"><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i></div>
+          <div class="review-stars" aria-label="5 out of 5 stars">
+            <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
+          </div>
           <p class="review-text">Support team actually knows the codebase. When I asked about the FNV-1a seeding they responded with a link to the exact commit. That's the kind of depth I want from a vendor.</p>
           <div class="review-verified"><i class="fa-solid fa-circle-check"></i> Verified customer</div>
         </article>
@@ -211,6 +246,7 @@
   <section class="section" style="padding-top:1rem;">
     <div class="container">
       <div class="wizard-wrap">
+        <div id="watchMount"></div>
         <div class="progress-wrap">
           <div class="progress-meta">
             <span>Step <span class="current" id="step-num">1</span> of 9</span>
@@ -230,91 +266,16 @@
     <div class="container">
       <span class="eyebrow eyebrow--purple"><i class="fa-solid fa-crown" aria-hidden="true"></i> Subscription Plans</span>
       <h1>Simple, transparent pricing</h1>
-      <p>Choose a plan to unlock the terminal word, expand your recovery quota, and access advanced dashboard tools. Pay with crypto — addresses are shown below.</p>
+      <p>Choose a plan to unlock the terminal word, expand your recovery quota, and access advanced dashboard tools. No crypto payments — plans activate instantly.</p>
     </div>
   </div>
   <section class="section" style="padding-top:1rem;">
     <div class="container">
+      <div id="payStatusMount"></div>
       <div class="plans-grid" id="plansGrid"></div>
-
-      <!-- CRYPTO PAYMENT -->
-      <section class="pay-section" aria-label="Crypto payment addresses">
-        <div class="section-head" style="margin-top:2.5rem;">
-          <span class="eyebrow eyebrow--purple"><i class="fa-solid fa-wallet" aria-hidden="true"></i> Payment Methods</span>
-          <h2>Pay with crypto</h2>
-          <p>Send the exact plan amount to any of the addresses below. Copy the address with the button.</p>
-        </div>
-        <div class="pay-grid">
-          <div class="pay-card">
-            <div class="pay-logo" style="background:rgba(98,126,234,0.12);color:#627eea"><i class="fa-brands fa-ethereum" aria-hidden="true"></i></div>
-            <div class="pay-info">
-              <div class="pay-name">Ethereum</div>
-              <div class="pay-ticker">ETH · ERC-20</div>
-            </div>
-            <div class="pay-addr-wrap">
-              <code class="pay-addr">0x8035952337</code>
-              <button class="pay-copy" type="button" data-pay-copy="0x8035952337" aria-label="Copy Ethereum address">
-                <i class="fa-solid fa-copy" aria-hidden="true"></i>
-              </button>
-            </div>
-          </div>
-
-          <div class="pay-card">
-            <div class="pay-logo" style="background:rgba(243,186,47,0.14);color:#f3ba2f"><i class="fa-solid fa-cubes" aria-hidden="true"></i></div>
-            <div class="pay-info">
-              <div class="pay-name">BNB Smart Chain</div>
-              <div class="pay-ticker">BNB · BEP-20</div>
-            </div>
-            <div class="pay-addr-wrap">
-              <code class="pay-addr">0x8035952337</code>
-              <button class="pay-copy" type="button" data-pay-copy="0x8035952337" aria-label="Copy BNB address">
-                <i class="fa-solid fa-copy" aria-hidden="true"></i>
-              </button>
-            </div>
-          </div>
-
-          <div class="pay-card">
-            <div class="pay-logo" style="background:rgba(130,71,229,0.12);color:#8247e5"><i class="fa-solid fa-hexagon-nodes" aria-hidden="true"></i></div>
-            <div class="pay-info">
-              <div class="pay-name">Polygon</div>
-              <div class="pay-ticker">POL</div>
-            </div>
-            <div class="pay-addr-wrap">
-              <code class="pay-addr">8035952337</code>
-              <button class="pay-copy" type="button" data-pay-copy="8035952337" aria-label="Copy Polygon address">
-                <i class="fa-solid fa-copy" aria-hidden="true"></i>
-              </button>
-            </div>
-          </div>
-
-          <div class="pay-card">
-            <div class="pay-logo" style="background:rgba(247,147,26,0.14);color:#f7931a"><i class="fa-brands fa-bitcoin" aria-hidden="true"></i></div>
-            <div class="pay-info">
-              <div class="pay-name">Bitcoin</div>
-              <div class="pay-ticker">BTC</div>
-            </div>
-            <div class="pay-addr-wrap">
-              <code class="pay-addr">7086949445</code>
-              <button class="pay-copy" type="button" data-pay-copy="7086949445" aria-label="Copy Bitcoin address">
-                <i class="fa-solid fa-copy" aria-hidden="true"></i>
-              </button>
-            </div>
-          </div>
-
-          <div class="pay-card pay-card--disabled" aria-disabled="true">
-            <div class="pay-logo" style="background:rgba(90,103,133,0.12);color:var(--muted)"><i class="fa-solid fa-credit-card" aria-hidden="true"></i></div>
-            <div class="pay-info">
-              <div class="pay-name">Credit / Debit Card</div>
-              <div class="pay-ticker">Unavailable</div>
-            </div>
-            <div class="pay-disabled-badge">Disabled</div>
-          </div>
-        </div>
-      </section>
-
       <div class="alert alert-info" style="max-width:820px;margin:2rem auto 0;">
         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-        <span><strong>Sandbox notice:</strong> Plan activation is simulated in this environment. The crypto addresses are reference strings — no real payment is collected and no card details are requested.</span>
+        <span><strong>Sandbox notice:</strong> Plan activation is simulated in this environment. No payment processor is used and no card details are collected. Plans are stored locally against your demo account.</span>
       </div>
     </div>
   </section>
@@ -532,6 +493,7 @@ prb derive \
         <p id="authHeadSub">Sign in to start a recovery — or create a free account.</p>
       </div>
 
+      <!-- AUTH FORMS -->
       <div id="authForms">
         <div class="auth-tabs" role="tablist">
           <button class="auth-tab active" data-auth-tab="login" type="button">Sign In</button>
@@ -581,6 +543,7 @@ prb derive \
         </form>
       </div>
 
+      <!-- PUZZLE VERIFICATION MOUNT (populated by verify.js) -->
       <div id="verifyMount" hidden></div>
     </div>
   </div>
@@ -597,6 +560,7 @@ prb derive \
   </div>
   <section class="section" style="padding-top:1rem;">
     <div class="container">
+      <div id="reviewMount"></div>
       <div id="dashContainer"></div>
     </div>
   </section>
@@ -604,6 +568,7 @@ prb derive \
 
 </main>
 
+<!-- FOOTER -->
 <footer class="footer">
   <div class="container footer-inner">
     <div class="footer-grid">
@@ -628,6 +593,7 @@ prb derive \
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<!-- MODAL SYSTEM -->
 <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modalTitle">
   <div class="modal-backdrop" data-modal-close></div>
   <div class="modal-card" id="modalCard" role="document"></div>
