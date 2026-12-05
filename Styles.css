@@ -1299,3 +1299,140 @@ body::after {
   }
   .live-feed-dot { animation: none !important; box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.4) !important; }
 }
+/* ============================================================
+   16. WATCH WALLET LIBRARY (Step 2)
+   ============================================================ */
+.watch-wallet-label {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 0.72rem; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.06em;
+  margin-bottom: 8px;
+}
+.watch-wallet-label i { color: var(--teal); font-size: 0.78rem; }
+.watch-wallet-list {
+  max-height: 300px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 6px;
+  margin-bottom: 16px; padding: 2px;
+  scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+}
+.watch-wallet-list::-webkit-scrollbar { width: 5px; }
+.watch-wallet-list::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 3px; }
+.watch-wallet-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg); border: 1.5px solid var(--line);
+  border-radius: var(--r); cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+.watch-wallet-row:hover { border-color: var(--teal); background: #fff; transform: translateY(-1px); }
+.watch-wallet-row.active { border-color: var(--teal); background: rgba(14, 124, 123, 0.05); }
+.watch-wallet-row .watch-wallet-meta { flex: 1 1 auto; min-width: 0; }
+.watch-wallet-row .watch-wallet-name {
+  font-size: 0.74rem; font-weight: 800; color: var(--ink);
+  margin-bottom: 2px; letter-spacing: -0.01em;
+}
+.watch-wallet-addr {
+  font-family: var(--mono); font-size: 0.72rem; font-weight: 600;
+  color: var(--ink-2); overflow-wrap: anywhere;
+}
+.watch-wallet-balance {
+  font-family: var(--mono); font-size: 0.74rem; font-weight: 700;
+  color: var(--green-dark); white-space: nowrap; flex-shrink: 0;
+}
+.watch-wallet-balance.loading { color: var(--muted); font-weight: 500; opacity: 0.7; }
+
+/* ============================================================
+   17. LIVE FEED — ENHANCED ROW
+   ============================================================ */
+.live-feed-row {
+  display: flex !important;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.7rem 0.85rem;
+  flex-wrap: wrap;
+}
+.live-feed-route {
+  display: inline-flex; align-items: center; gap: 6px;
+  flex: 1 1 240px; min-width: 0;
+  font-family: var(--mono); font-size: 0.72rem; font-weight: 600;
+  color: var(--ink-2);
+}
+.live-feed-route .sep {
+  color: var(--muted); opacity: 0.65; font-size: 0.68rem; flex-shrink: 0;
+}
+.live-feed-route .side { overflow-wrap: anywhere; }
+.live-feed-amount {
+  font-family: var(--mono); font-size: 0.76rem; font-weight: 700;
+  color: var(--green-dark); white-space: nowrap;
+}
+.live-feed-time {
+  font-family: var(--mono); font-size: 0.7rem; font-weight: 500;
+  color: var(--muted); white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .live-feed-row { gap: 0.4rem; }
+  .live-feed-route { flex: 1 1 100%; }
+  .live-feed-amount, .live-feed-time { font-size: 0.7rem; }
+}
+
+/* ============================================================
+   18. CRYPTO PAYMENT BLOCK (Plans page)
+   ============================================================ */
+.pay-section { max-width: 1120px; margin: 2.5rem auto 0; }
+.pay-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 1rem;
+}
+.pay-card {
+  display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;
+  padding: 1rem 1.15rem;
+  background: #fff; border: 1.5px solid var(--line);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-sm);
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+}
+.pay-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: rgba(14, 124, 123, 0.25); }
+.pay-card--disabled {
+  opacity: 0.55; cursor: not-allowed;
+  filter: grayscale(0.4);
+}
+.pay-card--disabled:hover { transform: none; box-shadow: var(--shadow-sm); border-color: var(--line); }
+.pay-logo {
+  width: 42px; height: 42px; border-radius: 11px; flex-shrink: 0;
+  display: grid; place-items: center; font-size: 1.1rem;
+}
+.pay-info { flex: 1 1 auto; min-width: 0; }
+.pay-name { font-size: 0.92rem; font-weight: 800; color: var(--ink); line-height: 1.2; }
+.pay-ticker {
+  font-size: 0.7rem; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.06em; margin-top: 2px;
+}
+.pay-addr-wrap {
+  display: flex; align-items: center; gap: 6px;
+  width: 100%; margin-top: 4px;
+  padding: 8px 10px;
+  background: var(--bg); border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.pay-addr {
+  flex: 1; min-width: 0;
+  font-family: var(--mono); font-size: 0.74rem; font-weight: 600;
+  color: var(--ink-2); overflow-wrap: anywhere;
+  user-select: all;
+}
+.pay-copy {
+  width: 28px; height: 28px; flex-shrink: 0;
+  display: grid; place-items: center;
+  border-radius: 6px;
+  background: transparent; color: var(--muted);
+  transition: background 0.15s, color 0.15s;
+}
+.pay-copy:hover { background: rgba(14, 124, 123, 0.1); color: var(--teal); }
+.pay-copy.copied { background: rgba(16, 185, 129, 0.14); color: var(--green-dark); }
+.pay-disabled-badge {
+  font-size: 0.64rem; font-weight: 800; letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 3px 8px; border-radius: 6px;
+  background: rgba(239, 68, 68, 0.1); color: var(--danger);
+  margin-left: auto;
+}
