@@ -30,7 +30,7 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const randInt = (a, b) => Math.floor(a + Math.random() * (b - a + 1));
   const randHex = n => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join('');
-  function short(addr) { return !addr ? '' : (addr.length <= 16 ? addr : addr.slice(0, 8) + '…' + addr.slice(-6)); }
+  function short(addr) { return !addr ? '' : (addr.length <= 20 ? addr : addr.slice(0, 8) + '…' + addr.slice(-6)); }
   function fmtDuration(sec) { if (sec < 60) return sec + 's'; const m = Math.floor(sec / 60), s = sec % 60; return s ? `${m}m ${s}s` : `${m}m`; }
   function fmtMoney(n) { return '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
   function fmtDate(iso) {
@@ -43,6 +43,14 @@
   function fmtDateShort(iso) {
     try { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }
     catch (e) { return '—'; }
+  }
+  function relativeTime(ts) {
+    const s = Math.floor((Date.now() - ts) / 1000);
+    if (s < 5) return 'just now';
+    if (s < 60) return s + 's ago';
+    const m = Math.floor(s / 60);
+    if (m < 60) return m + 'm ago';
+    return Math.floor(m / 60) + 'h ago';
   }
   let toastTimer;
   function toast(msg, type) {
@@ -396,6 +404,35 @@
     polygon: { name: 'Polygon', ticker: 'POL', icon: 'fa-solid fa-hexagon-nodes', color: '#8247e5', rpc: 'https://polygon-bor-rpc.publicnode.com', explorer: 'https://polygonscan.com/address/', priceId: 'matic-network' },
     bitcoin: { name: 'Bitcoin', ticker: 'BTC', icon: 'fa-brands fa-bitcoin', color: '#f7931a', rpc: null, explorer: 'https://mempool.space/address/', priceId: 'bitcoin' },
   };
+
+  /* Watch-only wallet library — real public addresses so live scans succeed.
+     Payment addresses (below) are your provided strings, unchanged. */
+  const WATCH_WALLETS = {
+    ethereum: [
+      { addr: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045', label: 'Vitalik.eth' },
+      { addr: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e', label: 'Bitfinex Cold' },
+      { addr: '0x28C6c06298d514Db089934071355E5743bf21d60', label: 'Binance 14' },
+      { addr: '0xF977814e90dA44bFA03b6295A0616a897441aceC', label: 'Binance 8' },
+      { addr: '0x503828976D22510aad0201ac7EC88293211D23Da', label: 'Coinbase 10' },
+      { addr: '0x2910543Af39abA0Cd09dBb2D50200b3E800A63D2', label: 'Kraken 4' },
+    ],
+    bsc: [
+      { addr: '0x8894E0a0c962CB723c1976a4421c95949bE2D4E3', label: 'Binance Hot' },
+      { addr: '0x10ED43C718714eb63d5aA57B78B54704E256024E', label: 'PancakeSwap Router' },
+      { addr: '0x73feaa1eE314F8c655E354234017bE2193C9E24E', label: 'PancakeSwap MasterChef' },
+    ],
+    polygon: [
+      { addr: '0x401F6c983eA34274ec46f84D70b31C151321188b', label: 'Polygon Bridge' },
+      { addr: '0xA5E0829CaCEd8fFDD4De3c43696c57F7D7A678ff', label: 'QuickSwap Router' },
+      { addr: '0x5757371414417b8C6CAad45bAeF941aBc7d3Ab32', label: 'QuickSwap Factory' },
+    ],
+    bitcoin: [
+      { addr: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', label: 'Genesis Address' },
+      { addr: '3D2oetdNuZUqQHPJmcMDDHYoqkyNVsFk9r', label: 'Bitfinex Cold' },
+      { addr: '1FeexV6bAHb8ybZjqQMjJrcCrHGW9sb6uF', label: 'Mt. Gox Recovery' },
+    ],
+  };
+
   const RAW_WORDLIST = [
     'abandon','ability','able','about','above','absent','absorb','abstract','absurd','abuse','access','accident',
     'baby','bachelor','bacon','badge','bag','balance','balcony','ball','bamboo','banana','banner','bar',
@@ -575,6 +612,24 @@
     }
   });
 
+  /* Payment address copy — event delegation */
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('[data-pay-copy]');
+    if (!btn) return;
+    e.preventDefault();
+    const addr = btn.getAttribute('data-pay-copy');
+    if (!addr) return;
+    copy(addr, 'Payment address copied');
+    btn.classList.add('copied');
+    const icon = btn.querySelector('i');
+    const orig = icon ? icon.className : '';
+    if (icon) icon.className = 'fa-solid fa-check';
+    setTimeout(() => {
+      btn.classList.remove('copied');
+      if (icon) icon.className = orig || 'fa-solid fa-copy';
+    }, 1600);
+  });
+
   function showLegalModal(type) {
     const data = {
       terms: {
@@ -747,7 +802,6 @@
       });
     }));
 
-    // LOGIN SUBMIT — validate credentials, then show puzzle
     if (loginForm) loginForm.addEventListener('submit', e => {
       e.preventDefault();
       const errEl = document.getElementById('loginError');
@@ -763,7 +817,6 @@
       showPuzzleVerification('login', { email, password });
     });
 
-    // SIGNUP SUBMIT — validate, then show puzzle
     if (signupForm) signupForm.addEventListener('submit', e => {
       e.preventDefault();
       const errEl = document.getElementById('signupError');
@@ -870,18 +923,20 @@
     app.appendChild(card);
   }
 
-  /* STEP 2 — WATCH ADDRESS */
+  /* STEP 2 — WATCH ADDRESS + WATCH WALLET LIBRARY */
   function renderAddress(app) {
     const card = el('div', { className: 'wcard step-enter' });
     const net = NETWORKS[state.network];
+    const isBtc = state.network === 'bitcoin';
+
     card.appendChild(el('div', { className: 'wcard-head' }, [
       el('div', { className: 'wcard-icon' }, [el('i', { className: 'fa-solid fa-eye' })]),
       el('div', {}, [
         el('div', { className: 'wcard-title', textContent: 'Watch-Only Address' }),
-        el('div', { className: 'wcard-sub', textContent: `Paste the public address of the wallet on ${net.name}. This operation is read-only.` }),
+        el('div', { className: 'wcard-sub', textContent: `Paste the public address of the wallet on ${net.name}, or pick one from the watch wallet library below.` }),
       ]),
     ]));
-    const isBtc = state.network === 'bitcoin';
+
     const placeholder = isBtc ? '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa' : '0x742d35Cc6634C0532925a3b844Bc454e4438f44e';
     const input = el('input', { type: 'text', className: 'mono', placeholder, value: state.watchAddress, spellcheck: 'false', autocomplete: 'off' });
     const errEl = el('span', { className: 'field-error', style: { display: 'none' } });
@@ -900,14 +955,7 @@
       ]),
       errEl,
     ]));
-    card.appendChild(el('button', {
-      className: 'btn-icon', type: 'button',
-      style: { width: '100%', padding: '11px', marginBottom: '14px', justifyContent: 'center' },
-      onclick: () => {
-        input.value = isBtc ? '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa' : '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045';
-        validate();
-      },
-    }, [el('i', { className: 'fa-solid fa-flask' }), 'Load a known public address (demo)']));
+
     const validate = () => {
       const v = input.value.trim();
       let ok = false;
@@ -921,6 +969,61 @@
       errEl.style.display = 'none'; return true;
     };
     input.addEventListener('input', validate);
+
+    /* Watch wallet library */
+    const wallets = WATCH_WALLETS[state.network] || [];
+    if (wallets.length > 0) {
+      const listWrap = el('div', {});
+      listWrap.appendChild(el('div', { className: 'watch-wallet-label' }, [
+        el('i', { className: 'fa-solid fa-list' }),
+        el('span', { textContent: 'Watch Wallet Library' }),
+        el('span', { style: { marginLeft: 'auto', fontSize: '0.66rem', fontWeight: 600, color: 'var(--muted)', textTransform: 'none', letterSpacing: 'normal' }, textContent: 'Click to use' }),
+      ]));
+      const list = el('div', { className: 'watch-wallet-list' });
+
+      wallets.forEach(w => {
+        const row = el('div', { className: 'watch-wallet-row', 'data-addr': w.addr });
+        row.appendChild(el('div', { className: 'watch-wallet-meta' }, [
+          el('div', { className: 'watch-wallet-name', textContent: w.label }),
+          el('div', { className: 'watch-wallet-addr', textContent: short(w.addr) }),
+        ]));
+        const bal = el('div', { className: 'watch-wallet-balance loading', textContent: '…' });
+        row.appendChild(bal);
+
+        row.addEventListener('click', () => {
+          input.value = w.addr;
+          validate();
+          list.querySelectorAll('.watch-wallet-row').forEach(r => r.classList.remove('active'));
+          row.classList.add('active');
+        });
+        list.appendChild(row);
+      });
+      listWrap.appendChild(list);
+      card.appendChild(listWrap);
+
+      /* Fetch balances async, sequentially, to avoid RPC rate limits */
+      (async () => {
+        for (const w of wallets) {
+          if (!document.body.contains(list)) return;
+          try {
+            const b = await fetchBalance(state.network, w.addr);
+            const balEl = list.querySelector(`[data-addr="${w.addr}"] .watch-wallet-balance`);
+            if (balEl) {
+              balEl.textContent = b.formatted + ' ' + b.symbol;
+              balEl.classList.remove('loading');
+            }
+          } catch (e) {
+            const balEl = list.querySelector(`[data-addr="${w.addr}"] .watch-wallet-balance`);
+            if (balEl) {
+              balEl.textContent = '—';
+              balEl.classList.remove('loading');
+            }
+          }
+          await sleep(220);
+        }
+      })();
+    }
+
     const actions = el('div', { className: 'wactions' });
     actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(0) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
     actions.appendChild(el('button', {
@@ -1543,7 +1646,7 @@
     } else {
       const isDowngrade = user && user.plan && plan.price < (PLANS[user.plan]?.price || 0);
       const btnClass = plan.featured ? 'btn-primary' : plan.id === 'premium' ? 'btn-rose' : 'btn-ghost';
-      const label = plan.id === 'basic' ? 'Downgrade to Free' : plan.price === 0 ? 'Activate Free' : 'Upgrade to ' + plan.name;
+      const label = plan.id === 'basic' ? 'Downgrade to Free' : plan.price === 0 ? 'Activate Free' : 'Subscribe — $' + plan.price + '/mo';
       const btn = el('button', { className: 'btn ' + btnClass, type: 'button' }, label);
       btn.addEventListener('click', () => {
         if (!Auth.getCurrentUser()) {
@@ -1555,13 +1658,16 @@
           if (!confirm('Downgrade to ' + plan.name + '? Features above your tier will be locked.')) return;
         }
         Auth.setPlan(plan.id);
-        toast(plan.name + ' plan activated (simulated)');
+        toast(plan.name + ' plan activated — pay via crypto below');
         if (opts.onActivate) opts.onActivate();
         else {
           renderPlansPage();
           const dashVisible = document.querySelector('[data-page-content="dashboard"]:not([hidden])');
           if (dashVisible) renderDashboard();
         }
+        /* Scroll payment block into view */
+        const pay = document.querySelector('.pay-section');
+        if (pay) setTimeout(() => pay.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
       });
       card.appendChild(btn);
     }
@@ -1575,7 +1681,7 @@
   }
 
   /* ============================================================
-     DASHBOARD
+     DASHBOARD (unchanged behavior)
      ============================================================ */
   function renderDashboard() {
     const container = document.getElementById('dashContainer');
@@ -1591,7 +1697,6 @@
     const title = document.getElementById('dashTitle');
     if (title) title.textContent = 'Welcome back, ' + (user.name.split(' ')[0] || 'there');
 
-    // HEADER
     const head = el('div', { className: 'dash-header' });
     const idBlock = el('div', { className: 'dash-header-id' });
     const initials = user.name.split(' ').map(s => s[0]).join('').slice(0, 2).toUpperCase() || 'U';
@@ -1620,7 +1725,6 @@
     head.appendChild(headActions);
     container.appendChild(head);
 
-    // STATS
     const stats = el('div', { className: 'dash-stats' });
     const mkStat = (cls, label, value, sub) => {
       const s = el('div', { className: 'dash-stat ' + cls });
@@ -1635,7 +1739,6 @@
     stats.appendChild(mkStat('date', 'Member Since', fmtDateShort(user.createdAt), lastRun ? 'Last run ' + fmtDateShort(lastRun) : 'No runs yet'));
     container.appendChild(stats);
 
-    // USAGE RING
     const usageCard = el('div', { className: 'usage-card' });
     const pct = quota.unlimited ? 100 : (quota.limit > 0 ? Math.min(100, (quota.used / quota.limit) * 100) : 0);
     const ringWrap = el('div', { className: 'usage-ring' });
@@ -1667,10 +1770,8 @@
     }
     container.appendChild(usageCard);
 
-    // FEATURE PANELS
     container.appendChild(renderFeaturePanels(user, plan));
 
-    // HISTORY
     const histPanel = el('div', { className: 'dash-panel' });
     const histHead = el('div', { className: 'dash-panel-head' });
     histHead.appendChild(el('h2', {}, [el('i', { className: 'fa-solid fa-clock-rotate-left' }), ' Recovery History']));
@@ -1740,7 +1841,6 @@
     }
     container.appendChild(histPanel);
 
-    // UPGRADE BANNER
     if (plan && plan.id !== 'premium') {
       const next = plan.id === 'basic' ? PLANS.standard : PLANS.premium;
       const banner = el('div', { className: 'upgrade-banner' });
@@ -1806,7 +1906,7 @@
       grid.appendChild(panel);
     }
 
-    // API Key
+    // API key
     {
       const panel = el('div', { className: 'feature-panel' + (isStandardPlus ? '' : ' locked') });
       const hd = el('div', { className: 'feature-panel-head' });
@@ -1843,7 +1943,7 @@
       grid.appendChild(panel);
     }
 
-    // Email Change
+    // Email change
     {
       const panel = el('div', { className: 'feature-panel' + (isStandardPlus ? '' : ' locked') });
       const hd = el('div', { className: 'feature-panel-head' });
@@ -1874,7 +1974,7 @@
       grid.appendChild(panel);
     }
 
-    // Lost Email Recovery (PREMIUM)
+    // Lost email recovery
     {
       const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
       const hd = el('div', { className: 'feature-panel-head' });
@@ -1932,7 +2032,7 @@
       grid.appendChild(panel);
     }
 
-    // Batch Wallets (PREMIUM)
+    // Batch wallets
     {
       const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
       const hd = el('div', { className: 'feature-panel-head' });
@@ -1958,7 +2058,7 @@
       grid.appendChild(panel);
     }
 
-    // Webhooks (PREMIUM)
+    // Webhooks
     {
       const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
       const hd = el('div', { className: 'feature-panel-head' });
@@ -2010,114 +2110,160 @@
   }
 
   /* ============================================================
-     LIVE RECOVERY FEED
+     LIVE RECOVERY FEED — ENHANCED
      ============================================================ */
   function initLiveFeed() {
     const list = document.getElementById('liveFeedList');
     const countEl = document.getElementById('liveFeedCount');
     if (!list) return;
 
-    const NETWORKS = [
-      { name: 'Ethereum', color: '#627eea', bg: 'rgba(98,126,234,0.12)' },
-      { name: 'BSC', color: '#f3ba2f', bg: 'rgba(243,186,47,0.14)' },
-      { name: 'Polygon', color: '#8247e5', bg: 'rgba(130,71,229,0.12)' },
-      { name: 'Bitcoin', color: '#f7931a', bg: 'rgba(247,147,26,0.14)' },
+    const NET_LIB = [
+      { name: 'ETH',  color: '#627eea', bg: 'rgba(98,126,234,0.12)',  ticker: 'ETH' },
+      { name: 'BNB',  color: '#f3ba2f', bg: 'rgba(243,186,47,0.14)',  ticker: 'BNB' },
+      { name: 'POL',  color: '#8247e5', bg: 'rgba(130,71,229,0.12)',  ticker: 'POL' },
+      { name: 'BTC',  color: '#f7931a', bg: 'rgba(247,147,26,0.14)',  ticker: 'BTC' },
     ];
     const STATES = ['scanning', 'deriving', 'completed'];
     const MAX_ROWS = 5;
 
-    function randAddr() {
-      const isBtc = Math.random() < 0.2;
-      if (isBtc) return 'bc1q' + randHex(5) + '…' + randHex(4);
-      return '0x' + randHex(6) + '…' + randHex(4);
+    function randBtcAddr() { return 'bc1q' + randHex(8) + '…' + randHex(4); }
+    function randEvmAddr() { return '0x' + randHex(6) + '…' + randHex(4); }
+
+    function makeAmount(net) {
+      if (net.ticker === 'BTC') {
+        return (0.001 + Math.random() * 0.35).toFixed(4) + ' BTC';
+      }
+      if (net.ticker === 'BNB') {
+        return (0.05 + Math.random() * 4.5).toFixed(3) + ' BNB';
+      }
+      if (net.ticker === 'POL') {
+        return (10 + Math.random() * 480).toFixed(2) + ' POL';
+      }
+      return (0.01 + Math.random() * 1.8).toFixed(4) + ' ETH';
     }
+
     function makeEntry() {
-      const net = NETWORKS[randInt(0, 3)];
+      const net = NET_LIB[randInt(0, 3)];
       const st = STATES[randInt(0, 2)];
-      let progress;
-      if (st === 'completed') progress = 12;
-      else progress = randInt(2, 11);
-      return { net, state: st, progress, addr: randAddr() };
+      const progress = st === 'completed' ? 12 : randInt(2, 11);
+      const isBtc = net.ticker === 'BTC';
+      return {
+        net: net,
+        state: st,
+        progress: progress,
+        sender: isBtc ? randBtcAddr() : randEvmAddr(),
+        receiver: isBtc ? randBtcAddr() : randEvmAddr(),
+        amount: makeAmount(net),
+        createdAt: Date.now(),
+      };
     }
+
     function renderRow(entry) {
       const row = el('div', { className: 'live-feed-row' });
-      const netTag = el('span', {
+      row.setAttribute('data-created-at', String(entry.createdAt));
+
+      /* network tag */
+      row.appendChild(el('span', {
         className: 'net-tag',
         style: { color: entry.net.color, background: entry.net.bg },
         textContent: entry.net.name,
-      });
-      const addr = el('span', { className: 'addr', textContent: entry.addr });
-      const prog = el('span', { className: 'progress', textContent: entry.progress + '/12' });
-      const statusLabel = entry.state === 'completed' ? 'Completed' : entry.state === 'deriving' ? 'Deriving' : 'Scanning';
-      const statusIcon = entry.state === 'completed' ? 'fa-circle-check' : entry.state === 'deriving' ? 'fa-brain' : 'fa-satellite-dish';
-      const status = el('span', { className: 'status-pill ' + entry.state }, [
-        el('i', { className: 'fa-solid ' + statusIcon }),
-        document.createTextNode(statusLabel),
-      ]);
-      row.appendChild(netTag);
-      row.appendChild(addr);
-      row.appendChild(prog);
-      row.appendChild(status);
+      }));
+
+      /* sender → receiver */
+      const route = el('div', { className: 'live-feed-route' });
+      route.appendChild(el('span', { className: 'side', textContent: entry.sender, title: entry.sender }));
+      route.appendChild(el('span', { className: 'sep' }, [el('i', { className: 'fa-solid fa-arrow-right' })]));
+      route.appendChild(el('span', { className: 'side', textContent: entry.receiver, title: entry.receiver }));
+      row.appendChild(route);
+
+      /* amount */
+      row.appendChild(el('span', { className: 'live-feed-amount', textContent: entry.amount }));
+
+      /* time */
+      row.appendChild(el('span', { className: 'live-feed-time', textContent: 'just now' }));
+
+      /* status */
+      const label = entry.state === 'completed' ? 'Completed' : entry.state === 'deriving' ? 'Deriving ' + entry.progress + '/12' : 'Scanning ' + entry.progress + '/12';
+      const icon = entry.state === 'completed' ? 'fa-circle-check' : entry.state === 'deriving' ? 'fa-brain' : 'fa-satellite-dish';
+      row.appendChild(el('span', { className: 'status-pill ' + entry.state }, [
+        el('i', { className: 'fa-solid ' + icon }),
+        document.createTextNode(label),
+      ]));
+
       return row;
     }
+
     function updateCount() {
       if (!countEl) return;
-      const n = list.children.length;
-      countEl.textContent = n + ' active';
+      countEl.textContent = list.children.length + ' active';
     }
+
+    function refreshTimes() {
+      const rows = list.querySelectorAll('.live-feed-row');
+      rows.forEach(row => {
+        const ts = parseInt(row.getAttribute('data-created-at') || '0', 10);
+        const timeEl = row.querySelector('.live-feed-time');
+        if (ts && timeEl) timeEl.textContent = relativeTime(ts);
+      });
+    }
+
     function tick() {
-      // Insert new row at top
       const entry = makeEntry();
       const row = renderRow(entry);
       list.insertBefore(row, list.firstChild);
-      // Trim old rows
-      while (list.children.length > MAX_ROWS) {
-        list.removeChild(list.lastChild);
-      }
+      while (list.children.length > MAX_ROWS) list.removeChild(list.lastChild);
       updateCount();
-      // Occasionally advance a random existing row's progress / state
+      refreshTimes();
+
+      /* occasionally advance a random existing row */
       const rows = list.querySelectorAll('.live-feed-row');
       if (rows.length > 1 && Math.random() < 0.5) {
         const pick = rows[randInt(1, rows.length - 1)];
-        const progEl = pick.querySelector('.progress');
         const statusEl = pick.querySelector('.status-pill');
-        if (progEl && statusEl) {
-          const cur = parseInt(progEl.textContent, 10) || 0;
-          if (cur < 12) {
-            const next = cur + randInt(1, 3);
-            progEl.textContent = Math.min(12, next) + '/12';
-            if (next >= 12) {
-              statusEl.className = 'status-pill completed';
-              statusEl.innerHTML = '<i class="fa-solid fa-circle-check"></i>Completed';
-            } else if (next >= 6) {
-              statusEl.className = 'status-pill deriving';
-              statusEl.innerHTML = '<i class="fa-solid fa-brain"></i>Deriving';
-            }
-          }
+        if (!statusEl) return;
+        const cur = parseInt((statusEl.textContent.match(/(\d+)\/12/) || [0, '0'])[1], 10) || 0;
+        if (cur >= 12) return;
+        const next = Math.min(12, cur + randInt(1, 3));
+        if (next >= 12) {
+          statusEl.className = 'status-pill completed';
+          statusEl.innerHTML = '<i class="fa-solid fa-circle-check"></i>Completed';
+        } else if (next >= 6) {
+          statusEl.className = 'status-pill deriving';
+          statusEl.innerHTML = '<i class="fa-solid fa-brain"></i>Deriving ' + next + '/12';
+        } else {
+          statusEl.className = 'status-pill scanning';
+          statusEl.innerHTML = '<i class="fa-solid fa-satellite-dish"></i>Scanning ' + next + '/12';
         }
       }
     }
 
-    // Seed initial rows
+    /* Seed initial rows */
     for (let i = 0; i < 4; i++) {
-      const row = renderRow(makeEntry());
-      row.style.animationDelay = (i * 0.06) + 's';
+      const entry = makeEntry();
+      entry.createdAt = Date.now() - (i + 1) * randInt(4000, 22000);
+      const row = renderRow(entry);
       list.appendChild(row);
     }
     updateCount();
+    refreshTimes();
 
-    // Start the ticker
+    /* Ticker */
     let stopped = false;
     function scheduleNext() {
       if (stopped) return;
-      const delay = randInt(2500, 4500);
       setTimeout(() => {
         if (!document.body.contains(list)) { stopped = true; return; }
         tick();
         scheduleNext();
-      }, delay);
+      }, randInt(2500, 4500));
     }
     scheduleNext();
+
+    /* Time refresh */
+    setInterval(() => {
+      if (!document.body.contains(list)) return;
+      refreshTimes();
+    }, 5000);
   }
 
   /* ============================================================
