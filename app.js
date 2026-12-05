@@ -1,8 +1,18 @@
+/* ============================================================
+   PhraseRecovery-Bot — app.js (v8)
+   Full rewrite: preserves all v7 behaviour, adds
+     • Rich live-recovery feed (sender → receiver, amount, USD, time)
+     • Watch-wallet registry (unlimited, per-account, live balances)
+     • Crypto-only subscription checkout (credit disabled)
+     • Tx-hash + screenshot upload → "under review" pending claim
+     • Dashboard pending-claim cards with auto-approve
+     • Instructor override via ?instructor=1
+   ============================================================ */
 (function () {
   'use strict';
 
   /* ============================================================
-     UTILITIES
+     1. UTILITIES
      ============================================================ */
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
@@ -21,8 +31,11 @@
     if (children) {
       (Array.isArray(children) ? children : [children]).forEach(c => {
         if (c === null || c === undefined || c === false) return;
-        if (typeof c === 'string' || typeof c === 'number') node.appendChild(document.createTextNode(String(c)));
-        else node.appendChild(c);
+        node.appendChild(
+          typeof c === 'string' || typeof c === 'number'
+            ? document.createTextNode(String(c))
+            : c
+        );
       });
     }
     return node;
@@ -30,34 +43,47 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const randInt = (a, b) => Math.floor(a + Math.random() * (b - a + 1));
   const randHex = n => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join('');
-  function short(addr) { return !addr ? '' : (addr.length <= 20 ? addr : addr.slice(0, 8) + '…' + addr.slice(-6)); }
-  function fmtDuration(sec) { if (sec < 60) return sec + 's'; const m = Math.floor(sec / 60), s = sec % 60; return s ? `${m}m ${s}s` : `${m}m`; }
-  function fmtMoney(n) { return '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+  function short(addr, front, back) {
+    if (!addr) return '';
+    const f = front || 8, b = back || 6;
+    return addr.length <= f + b + 1 ? addr : addr.slice(0, f) + '…' + addr.slice(-b);
+  }
+  function fmtDuration(sec) {
+    if (sec < 60) return sec + 's';
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return s ? `${m}m ${s}s` : `${m}m`;
+  }
+  function fmtMoney(n) {
+    return '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  }
   function fmtDate(iso) {
     try {
       const d = new Date(iso);
-      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' +
-             d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) +
+        ' · ' + d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     } catch (e) { return '—'; }
   }
   function fmtDateShort(iso) {
     try { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }
     catch (e) { return '—'; }
   }
-  function relativeTime(ts) {
-    const s = Math.floor((Date.now() - ts) / 1000);
-    if (s < 5) return 'just now';
-    if (s < 60) return s + 's ago';
-    const m = Math.floor(s / 60);
-    if (m < 60) return m + 'm ago';
-    return Math.floor(m / 60) + 'h ago';
+  function fmtAgo(iso) {
+    const diff = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+    if (diff < 5) return 'just now';
+    if (diff < 60) return diff + 's ago';
+    if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+    if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+    return Math.floor(diff / 86400) + 'd ago';
   }
+
   let toastTimer;
   function toast(msg, type) {
     const t = document.getElementById('toast');
     if (!t) return;
     clearTimeout(toastTimer);
-    const icon = type === 'warn' ? 'fa-triangle-exclamation' : type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check';
+    const icon = type === 'warn' ? 'fa-triangle-exclamation'
+      : type === 'error' ? 'fa-circle-exclamation'
+      : 'fa-circle-check';
     t.innerHTML = '<i class="fa-solid ' + icon + '"></i><span></span>';
     t.querySelector('span').textContent = msg;
     t.classList.add('show');
@@ -66,7 +92,9 @@
   function copy(text, message) {
     const successMsg = message || 'Copied to clipboard';
     if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(() => toast(successMsg)).catch(() => toast('Copy failed', 'error'));
+      navigator.clipboard.writeText(text)
+        .then(() => toast(successMsg))
+        .catch(() => toast('Copy failed', 'error'));
       return;
     }
     const ta = document.createElement('textarea');
@@ -76,9 +104,13 @@
     catch (e) { toast('Copy failed', 'error'); }
     ta.remove();
   }
+
   function fnv1a(str) {
     let h = 0x811c9dc5;
-    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
     return h >>> 0;
   }
   function mulberry32(seed) {
@@ -92,7 +124,7 @@
   }
 
   /* ============================================================
-     PLANS
+     2. PLANS
      ============================================================ */
   const PLANS = {
     basic: {
@@ -155,13 +187,60 @@
   const PLAN_LIST = [PLANS.basic, PLANS.standard, PLANS.premium];
 
   /* ============================================================
-     STORAGE / AUTH
+     3. PAYMENT CONFIG (crypto-only checkout)
+     ------------------------------------------------------------
+     Addresses are rendered literally as supplied. Validation is
+     performed per-chain so students can spot truncated hashes.
+     ============================================================ */
+  const PAYMENT_CONFIG = {
+    assets: [
+      { id: 'eth', name: 'Ethereum', ticker: 'ETH', icon: 'fa-brands fa-ethereum',
+        color: '#627eea', address: '0x8035952337',
+        explorer: 'https://etherscan.io/tx/', chain: 'evm' },
+      { id: 'bnb', name: 'BNB Smart Chain', ticker: 'BNB', icon: 'fa-solid fa-cubes',
+        color: '#f3ba2f', address: '0x8035952337',
+        explorer: 'https://bscscan.com/tx/', chain: 'evm' },
+      { id: 'pol', name: 'Polygon', ticker: 'POL', icon: 'fa-solid fa-hexagon-nodes',
+        color: '#8247e5', address: '8035952337',
+        explorer: 'https://polygonscan.com/tx/', chain: 'evm' },
+      { id: 'btc', name: 'Bitcoin', ticker: 'BTC', icon: 'fa-brands fa-bitcoin',
+        color: '#f7931a', address: '7086949445',
+        explorer: 'https://mempool.space/tx/', chain: 'btc' },
+    ],
+    autoReviewMs: 10 * 60 * 1000, // 10 minutes
+  };
+
+  // Per-chain format check — returns {valid, hint}
+  function validatePaymentAddress(asset) {
+    if (!asset) return { valid: false, hint: '' };
+    const a = asset.address;
+    if (asset.chain === 'evm') {
+      const ok = /^0x[a-fA-F0-9]{40}$/.test(a);
+      return { valid: ok, hint: ok ? 'Valid EVM address format.' : 'Expected 42 characters starting with 0x.' };
+    }
+    if (asset.chain === 'btc') {
+      const legacy = /^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/.test(a);
+      const bech = /^bc1[a-zA-HJ-NP-Z0-9]{25,62}$/.test(a);
+      const ok = legacy || bech;
+      return { valid: ok, hint: ok ? 'Valid Bitcoin address format.' : 'Expected a legacy (26–35) or bech32 (42–62) address.' };
+    }
+    return { valid: false, hint: 'Unknown chain.' };
+  }
+
+  /* ============================================================
+     4. STORAGE + AUTH
      ============================================================ */
   const STORAGE = {
-    users: 'prb:v7:users',
-    session: 'prb:v7:session',
-    history: 'prb:v7:history:',
-    legacy: ['prb_users_v1', 'prb_session_v1', 'prb_history_v1_', 'prb:v6:users', 'prb:v6:session', 'prb:v6:otp'],
+    users: 'prb:v8:users',
+    session: 'prb:v8:session',
+    history: 'prb:v8:history:',
+    watchlist: 'prb:v8:watch:',
+    payments: 'prb:v8:pay:',
+    legacy: [
+      'prb_users_v1', 'prb_session_v1', 'prb_history_v1_',
+      'prb:v6:users', 'prb:v6:session', 'prb:v6:otp',
+      'prb:v7:users', 'prb:v7:session',
+    ],
   };
   function wipeLegacy() {
     try {
@@ -169,14 +248,19 @@
       const toRemove = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && (k.startsWith('prb_history_v1_') || k.startsWith('prb:v6:history:'))) toRemove.push(k);
+        if (!k) continue;
+        if (k.startsWith('prb_history_v1_') ||
+            k.startsWith('prb:v6:history:') ||
+            k.startsWith('prb:v7:history:')) {
+          toRemove.push(k);
+        }
       }
       toRemove.forEach(k => localStorage.removeItem(k));
     } catch (e) {}
   }
   wipeLegacy();
 
-  const SALT = 'prb_sandbox_v7';
+  const SALT = 'prb_sandbox_v8';
   function hashPassword(pw) {
     const s = SALT + pw + SALT;
     const h1 = fnv1a(s).toString(16).padStart(8, '0');
@@ -185,19 +269,20 @@
   }
 
   const Auth = (function () {
-    function getUsers() { try { return JSON.parse(localStorage.getItem(STORAGE.users) || '[]'); } catch (e) { return []; } }
-    function saveUsers(list) { try { localStorage.setItem(STORAGE.users, JSON.stringify(list)); } catch (e) {} }
-    function getSession() { try { return JSON.parse(localStorage.getItem(STORAGE.session) || 'null'); } catch (e) { return null; } }
-    function saveSession(s) {
-      try { s ? localStorage.setItem(STORAGE.session, JSON.stringify(s)) : localStorage.removeItem(STORAGE.session); } catch (e) {}
+    function getUsers() {
+      try { return JSON.parse(localStorage.getItem(STORAGE.users) || '[]'); }
+      catch (e) { return []; }
     }
-    function getCurrentUser() {
-      const s = getSession();
-      if (!s || !s.userId) return null;
-      const u = getUsers().find(x => x.id === s.userId);
-      if (!u) return null;
-      ensureQuotaFresh(u);
-      return u;
+    function saveUsers(list) {
+      try { localStorage.setItem(STORAGE.users, JSON.stringify(list)); } catch (e) {}
+    }
+    function getSession() {
+      try { return JSON.parse(localStorage.getItem(STORAGE.session) || 'null'); }
+      catch (e) { return null; }
+    }
+    function saveSession(s) {
+      try { s ? localStorage.setItem(STORAGE.session, JSON.stringify(s)) : localStorage.removeItem(STORAGE.session); }
+      catch (e) {}
     }
     function nextMonthStart() {
       const d = new Date();
@@ -205,11 +290,19 @@
       d.setDate(1); d.setHours(0, 0, 0, 0);
       return d.getTime();
     }
-    function ensureQuotaFresh(user) {
-      if (!user) return;
-      if (user.runsResetAt && Date.now() > user.runsResetAt) {
-        updateUser(u => { u.runsUsed = 0; u.runsResetAt = nextMonthStart(); return u; });
+    function getCurrentUser() {
+      const s = getSession();
+      if (!s || !s.userId) return null;
+      const u = getUsers().find(x => x.id === s.userId);
+      if (!u) return null;
+      if (u.runsResetAt && Date.now() > u.runsResetAt) {
+        u.runsUsed = 0;
+        u.runsResetAt = nextMonthStart();
+        const all = getUsers();
+        const idx = all.findIndex(x => x.id === u.id);
+        if (idx >= 0) { all[idx] = u; saveUsers(all); }
       }
+      return u;
     }
     function signup(name, email, password) {
       const users = getUsers();
@@ -309,25 +402,109 @@
         return u;
       });
     }
-    function getHistory(userId) { try { return JSON.parse(localStorage.getItem(STORAGE.history + userId) || '[]'); } catch (e) { return []; } }
+    function getHistory(userId) {
+      try { return JSON.parse(localStorage.getItem(STORAGE.history + userId) || '[]'); }
+      catch (e) { return []; }
+    }
     function addHistory(userId, entry) {
       const list = getHistory(userId);
       list.unshift(entry);
       if (list.length > 100) list.length = 100;
       try { localStorage.setItem(STORAGE.history + userId, JSON.stringify(list)); } catch (e) {}
     }
-    function clearHistory(userId) { try { localStorage.removeItem(STORAGE.history + userId); } catch (e) {} }
+    function clearHistory(userId) {
+      try { localStorage.removeItem(STORAGE.history + userId); } catch (e) {}
+    }
+
+    /* ---- Watchlist (per-account) ---- */
+    function getWatchlist(userId) {
+      if (!userId) return null;
+      try { return JSON.parse(localStorage.getItem(STORAGE.watchlist + userId) || '[]'); }
+      catch (e) { return []; }
+    }
+    function saveWatchlist(userId, list) {
+      if (!userId) return;
+      try { localStorage.setItem(STORAGE.watchlist + userId, JSON.stringify(list)); } catch (e) {}
+    }
+    function addWatch(userId, item) {
+      const list = getWatchlist(userId) || [];
+      if (list.some(w => w.address.toLowerCase() === item.address.toLowerCase() && w.network === item.network)) return false;
+      item.id = 'w_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+      item.addedAt = new Date().toISOString();
+      list.unshift(item);
+      saveWatchlist(userId, list);
+      return true;
+    }
+    function removeWatch(userId, id) {
+      const list = (getWatchlist(userId) || []).filter(w => w.id !== id);
+      saveWatchlist(userId, list);
+    }
+
+    /* ---- Payments (pending claims) ---- */
+    function getPayments(userId) {
+      if (!userId) return [];
+      try { return JSON.parse(localStorage.getItem(STORAGE.payments + userId) || '[]'); }
+      catch (e) { return []; }
+    }
+    function savePayments(userId, list) {
+      if (!userId) return;
+      try { localStorage.setItem(STORAGE.payments + userId, JSON.stringify(list)); } catch (e) {}
+    }
+    function addPayment(userId, claim) {
+      const list = getPayments(userId);
+      claim.id = 'pay_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+      claim.submittedAt = new Date().toISOString();
+      claim.status = 'examining';
+      list.unshift(claim);
+      savePayments(userId, list);
+      return claim;
+    }
+    function updatePayment(userId, id, patch) {
+      const list = getPayments(userId);
+      const idx = list.findIndex(p => p.id === id);
+      if (idx < 0) return null;
+      list[idx] = Object.assign({}, list[idx], patch);
+      savePayments(userId, list);
+      return list[idx];
+    }
+    function getPendingPayment(userId) {
+      return getPayments(userId).find(p => p.status === 'examining') || null;
+    }
 
     return {
       signup, login, validateLogin, validateSignup, logout,
       getCurrentUser, updateUser, setPlan, getPlan,
       getQuota, canCompleteRecovery, recordRun,
       getHistory, addHistory, clearHistory,
+      getWatchlist, addWatch, removeWatch,
+      getPayments, addPayment, updatePayment, getPendingPayment,
     };
   })();
 
   /* ============================================================
-     ROUTER
+     5. SEEDED HOUSE WATCHLIST (shown when signed-out)
+     ------------------------------------------------------------
+     Public, well-known watch-only addresses. Signed-out users
+     can click "Use this wallet" to try the console; persistence
+     requires an account.
+     ============================================================ */
+  const HOUSE_WATCHLIST = [
+    { network: 'ethereum', label: 'Vitalik · Public Wallet',
+      address: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045' },
+    { network: 'ethereum', label: 'Binance Hot Wallet 20',
+      address: '0xF977814e90dA44bFA03b6295A0616a897441aceC' },
+    { network: 'bsc', label: 'BSC · Known Whale',
+      address: '0x8894E0a0c962CB723c1976a4421c95949bE2D4E3' },
+    { network: 'polygon', label: 'Polygon · Bridge',
+      address: '0x40ec5B33f54e0E8A33A975908C5BA1c14e5BbbDf' },
+    { network: 'bitcoin', label: 'Genesis Address',
+      address: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa' },
+    { network: 'bitcoin', label: 'Bitfinex Cold',
+      address: '3JZq4atUahhuA9rLhXLMhhTo133J9rF97j' },
+  ];
+
+  /* ============================================================
+     6. ROUTER
      ============================================================ */
   const PAGES = ['home', 'console', 'plans', 'technology', 'security', 'developers', 'contact', 'login', 'dashboard'];
   const PROTECTED = ['dashboard', 'console'];
@@ -341,38 +518,47 @@
       pendingRedirect = name;
       name = 'login';
     }
-    document.querySelectorAll('[data-page-content]').forEach(el => {
-      el.hidden = el.dataset.pageContent !== name;
+    document.querySelectorAll('[data-page-content]').forEach(p => {
+      p.hidden = p.dataset.pageContent !== name;
     });
-    document.querySelectorAll('.nav-link[data-page]').forEach(el => {
-      el.classList.toggle('active', el.dataset.page === name);
+    document.querySelectorAll('.nav-link[data-page]').forEach(p => {
+      p.classList.toggle('active', p.dataset.page === name);
     });
     if (name === 'console') {
       if (!wizardMounted) wizardMounted = true;
       else state.scanToken++;
+      renderWatchRegistry();
       render();
     }
-    if (name === 'dashboard') renderDashboard();
-    if (name === 'plans') renderPlansPage();
+    if (name === 'dashboard') {
+      checkPendingClaims();
+      renderPaymentClaims();
+      renderDashboard();
+    }
+    if (name === 'plans') {
+      checkPendingClaims();
+      renderPayStatus();
+      renderPlansPage();
+    }
     if (name === 'login') setupAuthPageState();
     closeMenu();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
-  document.querySelectorAll('[data-page]').forEach(el => {
-    el.addEventListener('click', function (e) {
-      if (el.tagName === 'A' || el.tagName === 'BUTTON') e.preventDefault();
-      showPage(el.dataset.page);
+  document.querySelectorAll('[data-page]').forEach(node => {
+    node.addEventListener('click', function (e) {
+      if (node.tagName === 'A' || node.tagName === 'BUTTON') e.preventDefault();
+      showPage(node.dataset.page);
     });
   });
-  document.querySelectorAll('[data-legal]').forEach(el => {
-    el.addEventListener('click', e => {
+  document.querySelectorAll('[data-legal]').forEach(node => {
+    node.addEventListener('click', e => {
       e.preventDefault();
-      showLegalModal(el.dataset.legal);
+      showLegalModal(node.dataset.legal);
     });
   });
 
   /* ============================================================
-     MOBILE NAV
+     7. MOBILE NAV
      ============================================================ */
   const nav = document.getElementById('nav');
   const menuBtn = document.getElementById('menuBtn');
@@ -396,41 +582,21 @@
   }
 
   /* ============================================================
-     NETWORKS + WORDLIST
+     8. NETWORKS + WORDLIST
      ============================================================ */
   const NETWORKS = {
-    ethereum: { name: 'Ethereum', ticker: 'ETH', icon: 'fa-brands fa-ethereum', color: '#627eea', rpc: 'https://ethereum-rpc.publicnode.com', explorer: 'https://etherscan.io/address/', priceId: 'ethereum' },
-    bsc: { name: 'BNB Smart Chain', ticker: 'BNB', icon: 'fa-solid fa-cubes', color: '#f3ba2f', rpc: 'https://bsc-rpc.publicnode.com', explorer: 'https://bscscan.com/address/', priceId: 'binancecoin' },
-    polygon: { name: 'Polygon', ticker: 'POL', icon: 'fa-solid fa-hexagon-nodes', color: '#8247e5', rpc: 'https://polygon-bor-rpc.publicnode.com', explorer: 'https://polygonscan.com/address/', priceId: 'matic-network' },
-    bitcoin: { name: 'Bitcoin', ticker: 'BTC', icon: 'fa-brands fa-bitcoin', color: '#f7931a', rpc: null, explorer: 'https://mempool.space/address/', priceId: 'bitcoin' },
-  };
-
-  /* Watch-only wallet library — real public addresses so live scans succeed.
-     Payment addresses (below) are your provided strings, unchanged. */
-  const WATCH_WALLETS = {
-    ethereum: [
-      { addr: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045', label: 'Vitalik.eth' },
-      { addr: '0x742d35Cc6634C0532925a3b844Bc454e4438f44e', label: 'Bitfinex Cold' },
-      { addr: '0x28C6c06298d514Db089934071355E5743bf21d60', label: 'Binance 14' },
-      { addr: '0xF977814e90dA44bFA03b6295A0616a897441aceC', label: 'Binance 8' },
-      { addr: '0x503828976D22510aad0201ac7EC88293211D23Da', label: 'Coinbase 10' },
-      { addr: '0x2910543Af39abA0Cd09dBb2D50200b3E800A63D2', label: 'Kraken 4' },
-    ],
-    bsc: [
-      { addr: '0x8894E0a0c962CB723c1976a4421c95949bE2D4E3', label: 'Binance Hot' },
-      { addr: '0x10ED43C718714eb63d5aA57B78B54704E256024E', label: 'PancakeSwap Router' },
-      { addr: '0x73feaa1eE314F8c655E354234017bE2193C9E24E', label: 'PancakeSwap MasterChef' },
-    ],
-    polygon: [
-      { addr: '0x401F6c983eA34274ec46f84D70b31C151321188b', label: 'Polygon Bridge' },
-      { addr: '0xA5E0829CaCEd8fFDD4De3c43696c57F7D7A678ff', label: 'QuickSwap Router' },
-      { addr: '0x5757371414417b8C6CAad45bAeF941aBc7d3Ab32', label: 'QuickSwap Factory' },
-    ],
-    bitcoin: [
-      { addr: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', label: 'Genesis Address' },
-      { addr: '3D2oetdNuZUqQHPJmcMDDHYoqkyNVsFk9r', label: 'Bitfinex Cold' },
-      { addr: '1FeexV6bAHb8ybZjqQMjJrcCrHGW9sb6uF', label: 'Mt. Gox Recovery' },
-    ],
+    ethereum: { name: 'Ethereum', ticker: 'ETH', icon: 'fa-brands fa-ethereum',
+      color: '#627eea', rpc: 'https://ethereum-rpc.publicnode.com',
+      explorer: 'https://etherscan.io/address/', priceId: 'ethereum' },
+    bsc: { name: 'BNB Smart Chain', ticker: 'BNB', icon: 'fa-solid fa-cubes',
+      color: '#f3ba2f', rpc: 'https://bsc-rpc.publicnode.com',
+      explorer: 'https://bscscan.com/address/', priceId: 'binancecoin' },
+    polygon: { name: 'Polygon', ticker: 'POL', icon: 'fa-solid fa-hexagon-nodes',
+      color: '#8247e5', rpc: 'https://polygon-bor-rpc.publicnode.com',
+      explorer: 'https://polygonscan.com/address/', priceId: 'matic-network' },
+    bitcoin: { name: 'Bitcoin', ticker: 'BTC', icon: 'fa-brands fa-bitcoin',
+      color: '#f7931a', rpc: null,
+      explorer: 'https://mempool.space/address/', priceId: 'bitcoin' },
   };
 
   const RAW_WORDLIST = [
@@ -464,12 +630,16 @@
   const WORDLIST = Array.from(new Set(RAW_WORDLIST)).sort((a, b) => a.localeCompare(b));
 
   /* ============================================================
-     STATE + CONFIG
+     9. STATE + CONFIG
      ============================================================ */
   const TOTAL_STEPS = 9;
   const WORD_COUNT = 12;
   const INTERRUPT_AT = 11;
-  const FRESH_DELAYS = [[8000,16000],[8000,16000],[14000,24000],[14000,24000],[14000,24000],[14000,24000],[14000,24000],[14000,24000],[14000,24000],[14000,24000],[14000,24000]];
+  const FRESH_DELAYS = [
+    [8000, 16000], [8000, 16000], [14000, 24000], [14000, 24000],
+    [14000, 24000], [14000, 24000], [14000, 24000], [14000, 24000],
+    [14000, 24000], [14000, 24000], [14000, 24000],
+  ];
 
   const state = {
     step: 0, network: null, watchAddress: '', destAddress: '',
@@ -478,7 +648,7 @@
   };
 
   /* ============================================================
-     DERIVATION
+     10. DERIVATION
      ============================================================ */
   function derivePhrase(address) {
     const seed = fnv1a(`wallet-phrase:v5:${address.toLowerCase()}`);
@@ -505,7 +675,7 @@
   }
 
   /* ============================================================
-     RPC FETCHERS
+     11. RPC FETCHERS
      ============================================================ */
   async function rpcCall(url, method, params) {
     const res = await fetch(url, {
@@ -570,7 +740,7 @@
   }
 
   /* ============================================================
-     MODAL SYSTEM
+     12. MODAL SYSTEM
      ============================================================ */
   let modalCloseHandler = null;
   function openModal(contentNode, opts) {
@@ -612,24 +782,6 @@
     }
   });
 
-  /* Payment address copy — event delegation */
-  document.addEventListener('click', e => {
-    const btn = e.target.closest('[data-pay-copy]');
-    if (!btn) return;
-    e.preventDefault();
-    const addr = btn.getAttribute('data-pay-copy');
-    if (!addr) return;
-    copy(addr, 'Payment address copied');
-    btn.classList.add('copied');
-    const icon = btn.querySelector('i');
-    const orig = icon ? icon.className : '';
-    if (icon) icon.className = 'fa-solid fa-check';
-    setTimeout(() => {
-      btn.classList.remove('copied');
-      if (icon) icon.className = orig || 'fa-solid fa-copy';
-    }, 1600);
-  });
-
   function showLegalModal(type) {
     const data = {
       terms: {
@@ -641,8 +793,8 @@
       },
       privacy: {
         title: 'Privacy Policy',
-        body: `<p><strong>This sandbox stores all data locally in your browser</strong> via <code>localStorage</code>. No information is transmitted to any server, except for the RPC and price lookups described below.</p>
-        <h3>What is stored locally</h3><ul><li>Demo account (name, email, password hash, plan).</li><li>Recovery history (addresses, fingerprints, timestamps).</li></ul>
+        body: `<p><strong>This sandbox stores all data locally in your browser</strong> via <code>localStorage</code>. No information is transmitted to any server, except for the read-only RPC and price lookups described below.</p>
+        <h3>What is stored locally</h3><ul><li>Demo account (name, email, password hash, plan).</li><li>Recovery history (addresses, fingerprints, timestamps).</li><li>Watchlist, payment claims, and screenshot uploads (base64).</li></ul>
         <h3>Third-party requests</h3><p>The console makes read-only requests to public RPC endpoints and price APIs to display live on-chain data. No addresses are logged by us.</p>
         <h3>Your control</h3><p>Clear site data in your browser to wipe the sandbox entirely.</p>`,
       },
@@ -673,7 +825,7 @@
   }
 
   /* ============================================================
-     LIMIT WALL
+     13. LIMIT WALL
      ============================================================ */
   function showLimitWall(info) {
     info = info || {};
@@ -731,16 +883,11 @@
   }
 
   /* ============================================================
-     AUTH UI — PUZZLE VERIFICATION FLOW
+     14. AUTH UI + PUZZLE
      ============================================================ */
   function setupAuthPageState() {
     showAuthForms();
-    const title = document.getElementById('authHeadTitle');
-    const sub = document.getElementById('authHeadSub');
-    if (title) title.textContent = 'Welcome to PhraseRecovery-Bot';
-    if (sub) sub.textContent = 'Sign in to start a recovery — or create a free account.';
   }
-
   function showAuthForms() {
     if (window.VerifyPuzzle && window.VerifyPuzzle.reset) window.VerifyPuzzle.reset();
     const forms = document.getElementById('authForms');
@@ -752,7 +899,6 @@
     if (title) title.textContent = 'Welcome to PhraseRecovery-Bot';
     if (sub) sub.textContent = 'Sign in to start a recovery — or create a free account.';
   }
-
   function showPuzzleVerification(mode, data) {
     const forms = document.getElementById('authForms');
     const mount = document.getElementById('verifyMount');
@@ -786,7 +932,6 @@
       onCancel: function () { showAuthForms(); },
     });
   }
-
   function setupAuthPage() {
     const tabs = document.querySelectorAll('[data-auth-tab]');
     const loginForm = document.getElementById('loginForm');
@@ -801,7 +946,6 @@
         if (e) e.style.display = 'none';
       });
     }));
-
     if (loginForm) loginForm.addEventListener('submit', e => {
       e.preventDefault();
       const errEl = document.getElementById('loginError');
@@ -816,7 +960,6 @@
       loginForm.reset();
       showPuzzleVerification('login', { email, password });
     });
-
     if (signupForm) signupForm.addEventListener('submit', e => {
       e.preventDefault();
       const errEl = document.getElementById('signupError');
@@ -839,10 +982,6 @@
       showPuzzleVerification('signup', { name, email, password });
     });
   }
-
-  /* ============================================================
-     HEADER AUTH STATE
-     ============================================================ */
   function refreshAuthUI() {
     const user = Auth.getCurrentUser();
     const signIn = document.getElementById('signInBtn');
@@ -857,9 +996,12 @@
   }
 
   /* ============================================================
-     WIZARD — STEP NAVIGATION
+     15. WIZARD
      ============================================================ */
-  const STEP_TITLES = ['Network Selection','Watch Address','Ledger Scan','Account Overview','Destination','Derivation Briefing','Live Scanner','Partial Recovery','Plan Authorization'];
+  const STEP_TITLES = [
+    'Network Selection', 'Watch Address', 'Ledger Scan', 'Account Overview',
+    'Destination', 'Derivation Briefing', 'Live Scanner', 'Partial Recovery', 'Plan Authorization',
+  ];
   function goTo(n) {
     if (n > 0 && !Auth.getCurrentUser()) {
       pendingRedirect = 'console';
@@ -878,7 +1020,6 @@
     if (app) app.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  /* STEP 1 — NETWORK */
   function renderNetwork(app) {
     const card = el('div', { className: 'wcard step-enter' });
     card.appendChild(el('div', { className: 'wcard-head' }, [
@@ -923,20 +1064,17 @@
     app.appendChild(card);
   }
 
-  /* STEP 2 — WATCH ADDRESS + WATCH WALLET LIBRARY */
   function renderAddress(app) {
     const card = el('div', { className: 'wcard step-enter' });
     const net = NETWORKS[state.network];
-    const isBtc = state.network === 'bitcoin';
-
     card.appendChild(el('div', { className: 'wcard-head' }, [
       el('div', { className: 'wcard-icon' }, [el('i', { className: 'fa-solid fa-eye' })]),
       el('div', {}, [
         el('div', { className: 'wcard-title', textContent: 'Watch-Only Address' }),
-        el('div', { className: 'wcard-sub', textContent: `Paste the public address of the wallet on ${net.name}, or pick one from the watch wallet library below.` }),
+        el('div', { className: 'wcard-sub', textContent: `Paste the public address of the wallet on ${net.name}. This operation is read-only.` }),
       ]),
     ]));
-
+    const isBtc = state.network === 'bitcoin';
     const placeholder = isBtc ? '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa' : '0x742d35Cc6634C0532925a3b844Bc454e4438f44e';
     const input = el('input', { type: 'text', className: 'mono', placeholder, value: state.watchAddress, spellcheck: 'false', autocomplete: 'off' });
     const errEl = el('span', { className: 'field-error', style: { display: 'none' } });
@@ -955,7 +1093,14 @@
       ]),
       errEl,
     ]));
-
+    card.appendChild(el('button', {
+      className: 'btn-icon', type: 'button',
+      style: { width: '100%', padding: '11px', marginBottom: '14px', justifyContent: 'center' },
+      onclick: () => {
+        input.value = isBtc ? '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa' : '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045';
+        validate();
+      },
+    }, [el('i', { className: 'fa-solid fa-flask' }), 'Load a known public address (demo)']));
     const validate = () => {
       const v = input.value.trim();
       let ok = false;
@@ -969,61 +1114,6 @@
       errEl.style.display = 'none'; return true;
     };
     input.addEventListener('input', validate);
-
-    /* Watch wallet library */
-    const wallets = WATCH_WALLETS[state.network] || [];
-    if (wallets.length > 0) {
-      const listWrap = el('div', {});
-      listWrap.appendChild(el('div', { className: 'watch-wallet-label' }, [
-        el('i', { className: 'fa-solid fa-list' }),
-        el('span', { textContent: 'Watch Wallet Library' }),
-        el('span', { style: { marginLeft: 'auto', fontSize: '0.66rem', fontWeight: 600, color: 'var(--muted)', textTransform: 'none', letterSpacing: 'normal' }, textContent: 'Click to use' }),
-      ]));
-      const list = el('div', { className: 'watch-wallet-list' });
-
-      wallets.forEach(w => {
-        const row = el('div', { className: 'watch-wallet-row', 'data-addr': w.addr });
-        row.appendChild(el('div', { className: 'watch-wallet-meta' }, [
-          el('div', { className: 'watch-wallet-name', textContent: w.label }),
-          el('div', { className: 'watch-wallet-addr', textContent: short(w.addr) }),
-        ]));
-        const bal = el('div', { className: 'watch-wallet-balance loading', textContent: '…' });
-        row.appendChild(bal);
-
-        row.addEventListener('click', () => {
-          input.value = w.addr;
-          validate();
-          list.querySelectorAll('.watch-wallet-row').forEach(r => r.classList.remove('active'));
-          row.classList.add('active');
-        });
-        list.appendChild(row);
-      });
-      listWrap.appendChild(list);
-      card.appendChild(listWrap);
-
-      /* Fetch balances async, sequentially, to avoid RPC rate limits */
-      (async () => {
-        for (const w of wallets) {
-          if (!document.body.contains(list)) return;
-          try {
-            const b = await fetchBalance(state.network, w.addr);
-            const balEl = list.querySelector(`[data-addr="${w.addr}"] .watch-wallet-balance`);
-            if (balEl) {
-              balEl.textContent = b.formatted + ' ' + b.symbol;
-              balEl.classList.remove('loading');
-            }
-          } catch (e) {
-            const balEl = list.querySelector(`[data-addr="${w.addr}"] .watch-wallet-balance`);
-            if (balEl) {
-              balEl.textContent = '—';
-              balEl.classList.remove('loading');
-            }
-          }
-          await sleep(220);
-        }
-      })();
-    }
-
     const actions = el('div', { className: 'wactions' });
     actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(0) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
     actions.appendChild(el('button', {
@@ -1043,7 +1133,6 @@
     setTimeout(() => input.focus(), 100);
   }
 
-  /* STEP 3 — LEDGER SCAN */
   async function renderScan(app) {
     const net = NETWORKS[state.network];
     const token = state.scanToken;
@@ -1123,7 +1212,6 @@
     }
   }
 
-  /* STEP 4 — OVERVIEW */
   function renderOverview(app) {
     const net = NETWORKS[state.network];
     const bal = state.balance; const usd = state.usdValue;
@@ -1173,7 +1261,6 @@
     app.appendChild(card);
   }
 
-  /* STEP 5 — DESTINATION */
   function renderDestination(app) {
     const card = el('div', { className: 'wcard step-enter' });
     const isBtc = state.network === 'bitcoin';
@@ -1223,7 +1310,6 @@
     setTimeout(() => input.focus(), 100);
   }
 
-  /* STEP 6 — BRIEFING */
   function renderBriefing(app) {
     ensureDerivation();
     const card = el('div', { className: 'wcard step-enter' });
@@ -1261,7 +1347,6 @@
     app.appendChild(card);
   }
 
-  /* STEP 7 — LIVE SCANNER */
   function renderScanner(app) {
     ensureDerivation();
     const delays = FRESH_DELAYS;
@@ -1369,7 +1454,6 @@
     run();
   }
 
-  /* STEP 8 — PARTIAL RECOVERY */
   function renderPartial(app) {
     ensureDerivation();
     const card = el('div', { className: 'wcard step-enter' });
@@ -1412,7 +1496,6 @@
     app.appendChild(card);
   }
 
-  /* STEP 9 — PLAN AUTHORIZATION / LIMIT WALL */
   function renderPlanGate(app) {
     ensureDerivation();
     if (state.completed) { renderComplete(app); return; }
@@ -1465,10 +1548,7 @@
       actions.appendChild(el('button', { className: 'btn btn-ghost', onclick: () => goTo(7) }, [el('i', { className: 'fa-solid fa-arrow-left' }), 'Back']));
       actions.appendChild(el('button', {
         className: 'btn btn-primary grow',
-        onclick: () => {
-          Auth.recordRun();
-          finalizeRecovery(user);
-        },
+        onclick: () => { Auth.recordRun(); finalizeRecovery(user); },
       }, [el('i', { className: 'fa-solid fa-lock-open' }), 'Unlock Terminal Word & Complete']));
       card.appendChild(actions);
       app.appendChild(card);
@@ -1488,7 +1568,7 @@
     ]));
     card.appendChild(el('div', { className: 'alert alert-info' }, [
       el('i', { className: 'fa-solid fa-circle-info' }),
-      el('span', { innerHTML: 'Your 11-word checkpoint is preserved. After upgrading, return to this step to release the terminal word without re-running the scan.' }),
+      el('span', { innerHTML: 'Your 11-word checkpoint is preserved. After subscribing, return to this step to release the terminal word without re-running the scan.' }),
     ]));
     const planGrid = el('div', { className: 'plans-grid', style: { margin: '20px 0 0' } });
     PLAN_LIST.forEach(p => {
@@ -1496,14 +1576,7 @@
         planGrid.appendChild(buildPlanCard(p, { context: 'gate', isCurrent: true }));
         return;
       }
-      planGrid.appendChild(buildPlanCard(p, {
-        context: 'gate',
-        onActivate: () => {
-          Auth.setPlan(p.id);
-          toast(p.name + ' plan activated');
-          render();
-        },
-      }));
+      planGrid.appendChild(buildPlanCard(p, { context: 'gate' }));
     });
     card.appendChild(planGrid);
     const actions = el('div', { className: 'wactions' });
@@ -1595,7 +1668,10 @@
     goTo(0);
   }
 
-  const RENDERERS = [renderNetwork, renderAddress, renderScan, renderOverview, renderDestination, renderBriefing, renderScanner, renderPartial, renderPlanGate];
+  const RENDERERS = [
+    renderNetwork, renderAddress, renderScan, renderOverview, renderDestination,
+    renderBriefing, renderScanner, renderPartial, renderPlanGate,
+  ];
   function render() {
     const app = document.getElementById('app');
     if (!app) return;
@@ -1605,7 +1681,211 @@
   }
 
   /* ============================================================
-     PLANS PAGE
+     16. WATCH-WALLET REGISTRY (NEW)
+     ============================================================ */
+  const watchBalanceCache = Object.create(null); // key = `${network}|${address}` → {balance, usd}
+
+  async function fetchWatchBalance(networkKey, address) {
+    const key = networkKey + '|' + address.toLowerCase();
+    if (watchBalanceCache[key] && Date.now() - watchBalanceCache[key].at < 60_000) {
+      return watchBalanceCache[key];
+    }
+    try {
+      const [bal, price] = await Promise.all([
+        fetchBalance(networkKey, address),
+        fetchPrice(NETWORKS[networkKey].priceId),
+      ]);
+      const usd = price && bal ? parseFloat(bal.formatted) * price : null;
+      const rec = { balance: bal.formatted, symbol: bal.symbol, usd, at: Date.now() };
+      watchBalanceCache[key] = rec;
+      return rec;
+    } catch (e) {
+      return { balance: '—', symbol: NETWORKS[networkKey].ticker, usd: null, at: Date.now() };
+    }
+  }
+
+  function renderWatchItem(item, opts) {
+    opts = opts || {};
+    const net = NETWORKS[item.network];
+    const row = el('div', { className: 'watch-item' + (opts.justAdded ? ' just-added' : '') });
+    row.appendChild(el('div', {
+      className: 'watch-net',
+      style: { background: net.color + '22', color: net.color },
+    }, [el('i', { className: net.icon })]));
+
+    const meta = el('div', { className: 'watch-meta' });
+    meta.appendChild(el('div', { className: 'watch-label', textContent: item.label || net.name }));
+    meta.appendChild(el('div', { className: 'watch-addr', textContent: item.address, title: item.address }));
+    row.appendChild(meta);
+
+    const bal = el('div', { className: 'watch-bal loading', textContent: '···' });
+    row.appendChild(bal);
+
+    fetchWatchBalance(item.network, item.address).then(rec => {
+      if (!bal.isConnected) return;
+      bal.classList.remove('loading');
+      bal.innerHTML = '';
+      bal.appendChild(document.createTextNode(rec.balance + ' ' + rec.symbol));
+      if (rec.usd != null) {
+        bal.appendChild(el('span', { className: 'wb-usd', textContent: '≈ ' + fmtMoney(rec.usd) }));
+      }
+    });
+
+    const useBtn = el('button', { className: 'watch-use', type: 'button' }, [
+      el('i', { className: 'fa-solid fa-play' }), 'Use',
+    ]);
+    useBtn.addEventListener('click', () => {
+      if (state.step > 2) {
+        if (!confirm('This will reset the current recovery session. Continue?')) return;
+        state.phrase = []; state.fingerprint = ''; state.completed = false;
+        state.balance = null; state.usdValue = null; state.tokens = [];
+        state.destAddress = '';
+      }
+      state.network = item.network;
+      state.watchAddress = item.address;
+      goTo(2);
+      toast('Loaded ' + (item.label || 'wallet') + ' — scanning…');
+    });
+    row.appendChild(useBtn);
+
+    if (opts.removable) {
+      const del = el('button', { className: 'watch-del', type: 'button', 'aria-label': 'Remove' }, [
+        el('i', { className: 'fa-solid fa-xmark' }),
+      ]);
+      del.addEventListener('click', () => {
+        if (!confirm('Remove this wallet from your list?')) return;
+        const user = Auth.getCurrentUser();
+        if (user) { Auth.removeWatch(user.id, item.id); renderWatchRegistry(); toast('Removed'); }
+      });
+      row.appendChild(del);
+    }
+    return row;
+  }
+
+  function renderWatchRegistry() {
+    const mount = document.getElementById('watchMount');
+    if (!mount) return;
+    mount.innerHTML = '';
+
+    const user = Auth.getCurrentUser();
+    const isSignedIn = !!user;
+    const list = isSignedIn ? (Auth.getWatchlist(user.id) || []) : HOUSE_WATCHLIST.map(w => Object.assign({}, w));
+    const isHouse = !isSignedIn;
+
+    const wrap = el('div', { className: 'watch-wrap' });
+    const head = el('div', { className: 'watch-head' });
+    const title = el('div', { className: 'watch-title' }, [
+      el('i', { className: 'fa-solid fa-list' }),
+      document.createTextNode(isHouse ? 'House Watchlist' : 'My Watch-Wallets'),
+      el('span', { className: 'watch-count', textContent: String(list.length) }),
+    ]);
+    head.appendChild(title);
+
+    const actions = el('div', { style: { display: 'flex', gap: '6px' } });
+    if (isSignedIn) {
+      const addBtn = el('button', { className: 'watch-add-btn', type: 'button' }, [
+        el('i', { className: 'fa-solid fa-plus' }), 'Add Wallet',
+      ]);
+      addBtn.addEventListener('click', () => {
+        const form = wrap.querySelector('.watch-add-form');
+        if (form) form.classList.toggle('open');
+      });
+      actions.appendChild(addBtn);
+    } else {
+      actions.appendChild(el('button', {
+        className: 'watch-add-btn', type: 'button',
+        onclick: () => { pendingRedirect = 'console'; showPage('login'); },
+      }, [el('i', { className: 'fa-solid fa-user-plus' }), 'Sign in to save']));
+    }
+    head.appendChild(actions);
+    wrap.appendChild(head);
+
+    const listEl = el('div', { className: 'watch-list' });
+    if (list.length === 0) {
+      listEl.appendChild(el('div', { className: 'watch-empty' }, [
+        el('i', { className: 'fa-solid fa-inbox' }),
+        el('span', { textContent: 'No wallets yet. Click "Add Wallet" to track a public address with live balance.' }),
+      ]));
+    } else {
+      list.forEach(item => listEl.appendChild(renderWatchItem(item, { removable: isSignedIn })));
+    }
+    wrap.appendChild(listEl);
+
+    if (isSignedIn) {
+      const form = el('div', { className: 'watch-add-form' });
+      const row1 = el('div', { className: 'wa-row' });
+      const labelIn = el('input', { type: 'text', placeholder: 'Label (optional)', maxlength: '40' });
+      const netSel = el('select', {});
+      Object.entries(NETWORKS).forEach(([k, n]) => {
+        netSel.appendChild(el('option', { value: k, textContent: n.name + ' (' + n.ticker + ')' }));
+      });
+      row1.appendChild(labelIn);
+      row1.appendChild(netSel);
+      form.appendChild(row1);
+      const row2 = el('div', { className: 'wa-row' });
+      const addrIn = el('input', { type: 'text', className: 'mono', placeholder: 'Public address', spellcheck: 'false', autocomplete: 'off' });
+      row2.appendChild(addrIn);
+      form.appendChild(row2);
+      const errEl = el('div', { className: 'wa-error' });
+      form.appendChild(errEl);
+      const actions2 = el('div', { className: 'wa-actions' });
+      const cancelBtn = el('button', { className: 'btn btn-ghost btn-sm', type: 'button' }, 'Cancel');
+      cancelBtn.addEventListener('click', () => {
+        form.classList.remove('open');
+        labelIn.value = ''; addrIn.value = ''; errEl.classList.remove('show');
+      });
+      const saveBtn = el('button', { className: 'btn btn-primary btn-sm', type: 'button' }, [
+        el('i', { className: 'fa-solid fa-check' }), 'Save',
+      ]);
+      saveBtn.addEventListener('click', () => {
+        const addr = addrIn.value.trim();
+        const netKey = netSel.value;
+        const isBtc = netKey === 'bitcoin';
+        const ok = isBtc
+          ? /^(1|3|bc1)[a-zA-HJ-NP-Z0-9]{25,62}$/.test(addr)
+          : /^0x[a-fA-F0-9]{40}$/.test(addr);
+        if (!addr) {
+          errEl.textContent = 'Enter a wallet address.'; errEl.classList.add('show'); return;
+        }
+        if (!ok) {
+          errEl.textContent = isBtc ? 'Invalid Bitcoin address format.' : 'Invalid address — must be 42 characters starting with 0x.';
+          errEl.classList.add('show'); return;
+        }
+        const added = Auth.addWatch(user.id, {
+          label: labelIn.value.trim() || ('Wallet ' + (new Date().toLocaleDateString())),
+          network: netKey,
+          address: addr,
+        });
+        if (!added) { errEl.textContent = 'That wallet is already in your list.'; errEl.classList.add('show'); return; }
+        toast('Wallet added');
+        const lastLabel = labelIn.value.trim() || addr;
+        renderWatchRegistry();
+        // Highlight the newly-added item
+        setTimeout(() => {
+          const items = document.querySelectorAll('#watchMount .watch-item');
+          if (items[0]) items[0].classList.add('just-added');
+        }, 30);
+        // Show toast with label + hint
+        setTimeout(() => toast(lastLabel.slice(0, 24) + ' added · click Use to scan'), 400);
+      });
+      actions2.appendChild(cancelBtn);
+      actions2.appendChild(saveBtn);
+      form.appendChild(actions2);
+      wrap.appendChild(form);
+    }
+
+    if (isHouse) {
+      wrap.appendChild(el('div', {
+        style: { fontSize: '0.74rem', color: 'var(--muted)', marginTop: '10px', lineHeight: '1.55', textAlign: 'center' },
+        innerHTML: 'A curated public watchlist. <strong>Sign in</strong> to save unlimited wallets and see live balances on your own list.',
+      }));
+    }
+
+    mount.appendChild(wrap);
+  }
+
+  /* ============================================================
+     17. PLANS PAGE
      ============================================================ */
   function buildPlanCard(plan, opts) {
     opts = opts || {};
@@ -1641,12 +1921,13 @@
       ])));
     }
     card.appendChild(feat);
+
     if (isCurrent) {
       card.appendChild(el('button', { className: 'btn btn-ghost', disabled: true }, [el('i', { className: 'fa-solid fa-circle-check' }), 'Current Plan']));
     } else {
       const isDowngrade = user && user.plan && plan.price < (PLANS[user.plan]?.price || 0);
       const btnClass = plan.featured ? 'btn-primary' : plan.id === 'premium' ? 'btn-rose' : 'btn-ghost';
-      const label = plan.id === 'basic' ? 'Downgrade to Free' : plan.price === 0 ? 'Activate Free' : 'Subscribe — $' + plan.price + '/mo';
+      const label = plan.price === 0 ? 'Activate Free' : 'Subscribe · ' + plan.name;
       const btn = el('button', { className: 'btn ' + btnClass, type: 'button' }, label);
       btn.addEventListener('click', () => {
         if (!Auth.getCurrentUser()) {
@@ -1654,25 +1935,21 @@
           showPage('login');
           return;
         }
-        if (isDowngrade) {
+        if (plan.price === 0) {
           if (!confirm('Downgrade to ' + plan.name + '? Features above your tier will be locked.')) return;
-        }
-        Auth.setPlan(plan.id);
-        toast(plan.name + ' plan activated — pay via crypto below');
-        if (opts.onActivate) opts.onActivate();
-        else {
+          Auth.setPlan(plan.id);
+          toast(plan.name + ' plan activated');
           renderPlansPage();
-          const dashVisible = document.querySelector('[data-page-content="dashboard"]:not([hidden])');
-          if (dashVisible) renderDashboard();
+          return;
         }
-        /* Scroll payment block into view */
-        const pay = document.querySelector('.pay-section');
-        if (pay) setTimeout(() => pay.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
+        // Paid plan → crypto checkout
+        openCheckoutModal(plan.id);
       });
       card.appendChild(btn);
     }
     return card;
   }
+
   function renderPlansPage() {
     const wrap = document.getElementById('plansGrid');
     if (!wrap) return;
@@ -1681,7 +1958,511 @@
   }
 
   /* ============================================================
-     DASHBOARD (unchanged behavior)
+     18. CRYPTO CHECKOUT MODAL (NEW)
+     ============================================================ */
+  let selectedAssetId = 'eth';
+
+  function drawPlaceholderQR(canvas, text) {
+    const size = 180;
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+
+    const grid = 25;
+    const cell = size / grid;
+    let seed = fnv1a(text);
+    const rand = () => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed / 0x7fffffff;
+    };
+    ctx.fillStyle = '#0F1B2D';
+
+    function finder(gx, gy) {
+      for (let i = 0; i < 7; i++) {
+        for (let j = 0; j < 7; j++) {
+          const outer = i === 0 || i === 6 || j === 0 || j === 6;
+          const inner = i >= 2 && i <= 4 && j >= 2 && j <= 4;
+          if (outer || inner) ctx.fillRect((gx + j) * cell, (gy + i) * cell, cell, cell);
+        }
+      }
+    }
+    finder(0, 0);
+    finder(grid - 7, 0);
+    finder(0, grid - 7);
+
+    for (let i = 0; i < grid; i++) {
+      for (let j = 0; j < grid; j++) {
+        if ((i < 8 && j < 8) || (i < 8 && j > grid - 9) || (i > grid - 9 && j < 8)) continue;
+        if (rand() > 0.5) ctx.fillRect(j * cell, i * cell, cell, cell);
+      }
+    }
+  }
+
+  function buildAssetRow(asset, selected) {
+    const row = el('div', { className: 'pay-asset' + (selected ? ' active' : '') });
+    const head = el('div', { className: 'pay-asset-head' });
+    head.appendChild(el('div', {
+      className: 'pay-asset-logo',
+      style: { background: 'linear-gradient(135deg, ' + asset.color + ', ' + asset.color + 'cc)' },
+    }, [el('i', { className: asset.icon })]));
+    const nameBlock = el('div', { className: 'pay-asset-name-block' });
+    nameBlock.appendChild(el('div', { className: 'pay-asset-name', textContent: asset.name }));
+    nameBlock.appendChild(el('div', { className: 'pay-asset-ticker', textContent: asset.ticker }));
+    head.appendChild(nameBlock);
+    if (selected) head.appendChild(el('div', { className: 'pay-asset-selected', textContent: 'Selected' }));
+    row.appendChild(head);
+
+    const check = validatePaymentAddress(asset);
+    const addrRow = el('div', { className: 'pay-addr-row' });
+    const addr = el('div', {
+      className: 'pay-addr' + (check.valid ? '' : ' invalid'),
+      textContent: asset.address,
+      title: check.valid ? 'Copy this address' : check.hint,
+    });
+    addrRow.appendChild(addr);
+    const copyBtn = el('button', { className: 'pay-copy', type: 'button' }, [
+      el('i', { className: 'fa-solid fa-copy' }), 'Copy',
+    ]);
+    copyBtn.addEventListener('click', () => {
+      copy(asset.address, asset.ticker + ' address copied');
+      copyBtn.classList.add('copied');
+      copyBtn.innerHTML = '<i class="fa-solid fa-check"></i> Copied';
+      setTimeout(() => {
+        copyBtn.classList.remove('copied');
+        copyBtn.innerHTML = '<i class="fa-solid fa-copy"></i> Copy';
+      }, 1600);
+    });
+    addrRow.appendChild(copyBtn);
+    row.appendChild(addrRow);
+
+    if (selected) {
+      const qrBox = el('div', { className: 'pay-qr' });
+      const canvas = document.createElement('canvas');
+      drawPlaceholderQR(canvas, asset.address);
+      qrBox.appendChild(canvas);
+      row.appendChild(qrBox);
+      if (!check.valid) {
+        row.appendChild(el('div', { className: 'pay-warning' }, [
+          el('i', { className: 'fa-solid fa-triangle-exclamation' }),
+          el('span', { innerHTML: '<strong>Preview address.</strong> ' + check.hint + ' This is a teaching example — no funds will ever reach a truncated hash.' }),
+        ]));
+      }
+    }
+    return row;
+  }
+
+  function openCheckoutModal(planId) {
+    const plan = PLANS[planId];
+    if (!plan || !plan.price) return;
+    selectedAssetId = 'eth';
+
+    const wrap = el('div', { className: 'pay-wrap' });
+    const head = el('div', { className: 'pay-head' });
+    head.appendChild(el('div', { className: 'pay-head-icon' }, [el('i', { className: 'fa-solid fa-crown' })]));
+    head.appendChild(el('div', { className: 'pay-head-title', textContent: 'Subscribe · ' + plan.name }));
+    head.appendChild(el('div', { className: 'pay-head-sub', textContent: 'Send the exact amount in any supported asset. After sending, submit the transaction hash below.' }));
+    head.appendChild(el('div', { className: 'pay-plan-chip' }, [
+      el('i', { className: 'fa-solid ' + plan.icon }),
+      el('span', { textContent: plan.name + ' · ' + plan.wordLimit + '-word' }),
+    ]));
+    const amount = el('div', { className: 'pay-amount' });
+    amount.appendChild(el('span', { className: 'pa-currency', textContent: '$' }));
+    amount.appendChild(el('span', { className: 'pa-num', textContent: String(plan.price) }));
+    amount.appendChild(el('span', { className: 'pa-period', textContent: '/' + plan.period }));
+    head.appendChild(amount);
+    wrap.appendChild(head);
+
+    // Payment method tabs
+    const tabs = el('div', { className: 'pay-tabs' });
+    const cryptoTab = el('button', { className: 'pay-tab active', type: 'button' }, [
+      el('i', { className: 'fa-brands fa-bitcoin' }), ' Crypto',
+    ]);
+    const cardTab = el('button', { className: 'pay-tab disabled', type: 'button', disabled: true }, [
+      el('i', { className: 'fa-solid fa-credit-card' }), ' Credit Card',
+    ]);
+    tabs.appendChild(cryptoTab);
+    tabs.appendChild(cardTab);
+    wrap.appendChild(tabs);
+
+    wrap.appendChild(el('div', {
+      className: 'pay-tab-note',
+      textContent: 'Card processing is disabled in this environment. Subscribe with crypto to continue.',
+    }));
+
+    // Asset list
+    const assetsEl = el('div', { className: 'pay-assets' });
+    function rebuildAssets() {
+      assetsEl.innerHTML = '';
+      PAYMENT_CONFIG.assets.forEach(a => {
+        assetsEl.appendChild(buildAssetRow(a, a.id === selectedAssetId));
+      });
+    }
+    // Click on asset row header selects it
+    assetsEl.addEventListener('click', (e) => {
+      const row = e.target.closest('.pay-asset');
+      if (!row) return;
+      // Determine which asset by order
+      const rows = Array.from(assetsEl.children);
+      const idx = rows.indexOf(row);
+      if (idx >= 0 && PAYMENT_CONFIG.assets[idx]) {
+        selectedAssetId = PAYMENT_CONFIG.assets[idx].id;
+        rebuildAssets();
+      }
+    });
+    rebuildAssets();
+    wrap.appendChild(assetsEl);
+
+    // Separator — verify block
+    const verify = el('div', { className: 'pay-verify' });
+    verify.appendChild(el('div', { className: 'pay-verify-title' }, [
+      el('i', { className: 'fa-solid fa-receipt' }), ' Confirm your payment',
+    ]));
+    verify.appendChild(el('div', {
+      className: 'pay-verify-sub',
+      textContent: 'Paste the transaction hash from your wallet, and upload a screenshot of the payment confirmation.',
+    }));
+
+    const txInput = el('input', {
+      type: 'text', className: 'tx-input', placeholder: 'Transaction hash (0x… for EVM, or BTC txid)',
+      spellcheck: 'false', autocomplete: 'off',
+    });
+    const txErr = el('div', { className: 'tx-error' });
+    verify.appendChild(txInput);
+    verify.appendChild(txErr);
+
+    // Upload
+    let screenshotDataUrl = null;
+    let screenshotName = '';
+    const uploadZone = el('div', { className: 'upload-zone' });
+    const fileInput = el('input', { type: 'file', accept: 'image/*' });
+    uploadZone.appendChild(fileInput);
+    const upInner = el('div', { className: 'up-inner' });
+    upInner.appendChild(el('i', { className: 'fa-solid fa-cloud-arrow-up up-icon' }));
+    upInner.appendChild(el('div', { className: 'up-title', textContent: 'Drop a screenshot or click to upload' }));
+    upInner.appendChild(el('div', { className: 'up-sub', textContent: 'PNG, JPG, or WEBP · max 5 MB' }));
+    uploadZone.appendChild(upInner);
+
+    const preview = el('div', { className: 'upload-preview' });
+    const thumb = el('img', { className: 'upload-thumb', alt: 'Preview' });
+    const upMeta = el('div', { className: 'upload-meta' });
+    const upName = el('div', { className: 'upload-name' });
+    const upSize = el('div', { className: 'upload-size' });
+    upMeta.appendChild(upName); upMeta.appendChild(upSize);
+    const removeBtn = el('button', { className: 'upload-remove', type: 'button', 'aria-label': 'Remove screenshot' }, [
+      el('i', { className: 'fa-solid fa-xmark' }),
+    ]);
+    removeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      screenshotDataUrl = null; screenshotName = '';
+      thumb.src = '';
+      preview.classList.remove('show');
+      uploadZone.classList.remove('has-file');
+      upInner.hidden = false;
+      fileInput.value = '';
+    });
+    preview.appendChild(thumb); preview.appendChild(upMeta); preview.appendChild(removeBtn);
+    uploadZone.appendChild(preview);
+    verify.appendChild(uploadZone);
+
+    function handleFile(file) {
+      if (!file) return;
+      if (!file.type.startsWith('image/')) { toast('Only image files are accepted', 'error'); return; }
+      if (file.size > 5 * 1024 * 1024) { toast('File exceeds 5 MB limit', 'error'); return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        screenshotDataUrl = reader.result;
+        screenshotName = file.name;
+        thumb.src = screenshotDataUrl;
+        upName.textContent = file.name;
+        upSize.textContent = (file.size / 1024).toFixed(0) + ' KB';
+        preview.classList.add('show');
+        uploadZone.classList.add('has-file');
+        upInner.hidden = true;
+      };
+      reader.readAsDataURL(file);
+    }
+    fileInput.addEventListener('change', () => handleFile(fileInput.files[0]));
+    uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag'); });
+    uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag'));
+    uploadZone.addEventListener('drop', e => {
+      e.preventDefault(); uploadZone.classList.remove('drag');
+      handleFile(e.dataTransfer.files[0]);
+    });
+    wrap.appendChild(verify);
+
+    // Submit / cancel
+    const actions = el('div', { className: 'modal-actions' });
+    const cancel = el('button', { className: 'btn btn-ghost', type: 'button' }, 'Cancel');
+    cancel.addEventListener('click', closeModal);
+    actions.appendChild(cancel);
+    const submit = el('button', { className: 'btn btn-primary', type: 'button' }, [
+      el('i', { className: 'fa-solid fa-paper-plane' }), 'Submit for Review',
+    ]);
+    submit.addEventListener('click', () => {
+      const hash = txInput.value.trim();
+      const asset = PAYMENT_CONFIG.assets.find(a => a.id === selectedAssetId);
+      const isEvm = asset.chain === 'evm';
+      const hashOk = isEvm ? /^0x[a-fA-F0-9]{64}$/.test(hash) : /^[a-fA-F0-9]{64}$/.test(hash);
+      if (!hashOk) {
+        txErr.textContent = isEvm
+          ? 'Transaction hash must be 66 characters (0x + 64 hex).'
+          : 'Bitcoin txid must be 64 hex characters.';
+        txErr.classList.add('show');
+        txInput.classList.add('invalid');
+        return;
+      }
+      if (!screenshotDataUrl) {
+        toast('Please upload a payment screenshot', 'error');
+        return;
+      }
+      txErr.classList.remove('show');
+      txInput.classList.remove('invalid');
+
+      const user = Auth.getCurrentUser();
+      if (!user) { toast('Sign in required', 'error'); closeModal(); return; }
+
+      const claim = Auth.addPayment(user.id, {
+        planId: plan.id,
+        planName: plan.name,
+        amountUsd: plan.price,
+        asset: asset.ticker,
+        assetName: asset.name,
+        address: asset.address,
+        txHash: hash,
+        screenshot: screenshotDataUrl,
+        screenshotName: screenshotName,
+      });
+      closeModal();
+      toast('Payment submitted — our consumer service is examining your transaction');
+
+      // Refresh relevant views
+      setTimeout(() => {
+        if (user) {
+          if (!document.querySelector('[data-page-content="dashboard"]').hidden) {
+            renderPaymentClaims();
+            renderDashboard();
+          }
+          if (!document.querySelector('[data-page-content="plans"]').hidden) {
+            renderPayStatus();
+            renderPlansPage();
+          }
+        }
+      }, 200);
+    });
+    actions.appendChild(submit);
+    wrap.appendChild(actions);
+
+    openModal(wrap, { noClose: false });
+  }
+
+  /* ============================================================
+     19. PENDING CLAIMS (NEW)
+     ============================================================ */
+  function checkPendingClaims() {
+    const user = Auth.getCurrentUser();
+    if (!user) return;
+    const list = Auth.getPayments(user.id);
+    let changed = false;
+    list.forEach(p => {
+      if (p.status === 'examining') {
+        const elapsed = Date.now() - new Date(p.submittedAt).getTime();
+        if (elapsed > PAYMENT_CONFIG.autoReviewMs) {
+          Auth.updatePayment(user.id, p.id, {
+            status: 'approved', reviewedAt: new Date().toISOString(),
+          });
+          Auth.setPlan(p.planId);
+          changed = true;
+        }
+      }
+    });
+    if (changed) {
+      refreshAuthUI();
+    }
+  }
+
+  function renderPayStatus() {
+    const mount = document.getElementById('payStatusMount');
+    if (!mount) return;
+    mount.innerHTML = '';
+    const user = Auth.getCurrentUser();
+    if (!user) return;
+    const pending = Auth.getPendingPayment(user.id);
+    if (!pending) return;
+    const card = el('div', { className: 'pending-claim' });
+    const head = el('div', { className: 'pending-claim-head' });
+    head.appendChild(el('div', { className: 'pending-claim-title' }, [
+      el('i', { className: 'fa-solid fa-hourglass-half' }),
+      'Payment under review',
+    ]));
+    head.appendChild(el('div', { className: 'pending-claim-status examining' }, [
+      el('i', { className: 'fa-solid fa-circle-notch' }), 'Examining',
+    ]));
+    card.appendChild(head);
+    const body = el('div', { className: 'pending-claim-body' });
+    const cell = (label, value, cls) => {
+      const c = el('div', { className: 'pending-claim-cell' });
+      c.appendChild(el('div', { className: 'pc-label', textContent: label }));
+      c.appendChild(el('div', { className: 'pc-value ' + (cls || ''), textContent: value }));
+      return c;
+    };
+    body.appendChild(cell('Plan', pending.planName, 'accent'));
+    body.appendChild(cell('Amount', '$' + pending.amountUsd, ''));
+    body.appendChild(cell('Asset', pending.asset, ''));
+    body.appendChild(cell('Tx Hash', short(pending.txHash, 8, 6), 'mono'));
+    card.appendChild(body);
+    card.appendChild(el('div', { className: 'pending-claim-message' }, [
+      el('i', { className: 'fa-solid fa-circle-info' }),
+      el('span', { textContent: 'Our consumer service is examining your transaction. This usually takes 10–30 minutes. You\'ll see a status update on your dashboard.' }),
+    ]));
+    mount.appendChild(card);
+  }
+
+  function renderPaymentClaims() {
+    const mount = document.getElementById('reviewMount');
+    if (!mount) return;
+    mount.innerHTML = '';
+    const user = Auth.getCurrentUser();
+    if (!user) return;
+    const list = Auth.getPayments(user.id);
+    if (!list.length) return;
+
+    list.forEach(p => {
+      const cls = p.status === 'approved' ? 'approved'
+        : p.status === 'failed' ? 'failed' : '';
+      const card = el('div', { className: 'pending-claim ' + cls });
+      const head = el('div', { className: 'pending-claim-head' });
+      const title = el('div', { className: 'pending-claim-title' }, [
+        el('i', { className: 'fa-solid ' + (p.status === 'approved' ? 'fa-circle-check'
+          : p.status === 'failed' ? 'fa-circle-xmark' : 'fa-hourglass-half') }),
+        p.status === 'approved' ? 'Subscription activated · ' + p.planName
+          : p.status === 'failed' ? 'Payment not verified · ' + p.planName
+          : 'Payment under review · ' + p.planName,
+      ]);
+      head.appendChild(title);
+      let statusIcon = 'fa-circle-notch', statusLabel = 'Examining';
+      if (p.status === 'approved') { statusIcon = 'fa-circle-check'; statusLabel = 'Approved'; }
+      else if (p.status === 'failed') { statusIcon = 'fa-circle-xmark'; statusLabel = 'Failed'; }
+      head.appendChild(el('div', { className: 'pending-claim-status ' + p.status }, [
+        el('i', { className: 'fa-solid ' + statusIcon }), statusLabel,
+      ]));
+      card.appendChild(head);
+
+      const body = el('div', { className: 'pending-claim-body' });
+      const cell = (label, value, cls2) => {
+        const c = el('div', { className: 'pending-claim-cell' });
+        c.appendChild(el('div', { className: 'pc-label', textContent: label }));
+        c.appendChild(el('div', { className: 'pc-value ' + (cls2 || ''), textContent: value }));
+        return c;
+      };
+      body.appendChild(cell('Amount', '$' + p.amountUsd + ' · ' + p.asset, 'accent'));
+      body.appendChild(cell('Tx Hash', short(p.txHash, 10, 8), 'mono'));
+      body.appendChild(cell('Submitted', fmtAgo(p.submittedAt)));
+      if (p.status === 'approved' && p.reviewedAt) {
+        body.appendChild(cell('Approved', fmtAgo(p.reviewedAt)));
+      }
+      card.appendChild(body);
+
+      const msg = el('div', { className: 'pending-claim-message' });
+      if (p.status === 'approved') {
+        msg.appendChild(el('i', { className: 'fa-solid fa-circle-check' }));
+        msg.appendChild(el('span', {
+          textContent: 'Your subscription is now active. Head to the Console to run a 12-word recovery.',
+        }));
+      } else if (p.status === 'failed') {
+        msg.appendChild(el('i', { className: 'fa-solid fa-circle-xmark' }));
+        msg.appendChild(el('span', {
+          textContent: 'Our consumer service could not verify the transaction. Please contact support with the tx hash.',
+        }));
+      } else {
+        msg.appendChild(el('i', { className: 'fa-solid fa-circle-info' }));
+        msg.appendChild(el('span', {
+          textContent: 'Our consumer service is examining your transaction. This usually takes 10–30 minutes.',
+        }));
+      }
+      card.appendChild(msg);
+
+      if (p.screenshot) {
+        const thumb = el('img', { className: 'pending-claim-thumb', src: p.screenshot, alt: 'Payment screenshot' });
+        thumb.addEventListener('click', () => {
+          const viewer = el('div', {});
+          viewer.appendChild(el('h2', { className: 'modal-title', id: 'modalTitle', textContent: 'Payment screenshot' }));
+          viewer.appendChild(el('div', { style: { textAlign: 'center', margin: '12px 0' } }, [
+            el('img', { src: p.screenshot, alt: 'Payment screenshot', style: { maxWidth: '100%', borderRadius: '10px', border: '1px solid var(--line)' } }),
+          ]));
+          const acts = el('div', { className: 'modal-actions' });
+          const closeBtn = el('button', { className: 'btn btn-primary', type: 'button' }, 'Close');
+          closeBtn.addEventListener('click', closeModal);
+          acts.appendChild(closeBtn);
+          viewer.appendChild(acts);
+          openModal(viewer);
+        });
+        card.appendChild(thumb);
+      }
+
+      if (isInstructor() && p.status === 'examining') {
+        const acts = el('div', { className: 'modal-actions', style: { marginTop: '12px' } });
+        const approveBtn = el('button', { className: 'btn btn-primary btn-sm', type: 'button' }, [
+          el('i', { className: 'fa-solid fa-check' }), 'Approve now',
+        ]);
+        approveBtn.addEventListener('click', () => {
+          Auth.updatePayment(user.id, p.id, {
+            status: 'approved', reviewedAt: new Date().toISOString(),
+          });
+          Auth.setPlan(p.planId);
+          refreshAuthUI();
+          renderPaymentClaims();
+          if (!document.querySelector('[data-page-content="dashboard"]').hidden) renderDashboard();
+          toast('Payment approved · plan activated');
+        });
+        const failBtn = el('button', { className: 'btn btn-ghost btn-sm', type: 'button' }, [
+          el('i', { className: 'fa-solid fa-xmark' }), 'Mark failed',
+        ]);
+        failBtn.addEventListener('click', () => {
+          Auth.updatePayment(user.id, p.id, {
+            status: 'failed', reviewedAt: new Date().toISOString(),
+          });
+          renderPaymentClaims();
+          toast('Payment marked failed');
+        });
+        acts.appendChild(failBtn);
+        acts.appendChild(approveBtn);
+        card.appendChild(acts);
+      }
+
+      mount.appendChild(card);
+    });
+  }
+
+  /* ============================================================
+     20. INSTRUCTOR OVERRIDE (?instructor=1)
+     ============================================================ */
+  function isInstructor() {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      return p.get('instructor') === '1';
+    } catch (e) { return false; }
+  }
+
+  function renderInstructorBanner() {
+    const mount = document.getElementById('instructorMount');
+    if (!mount) return;
+    mount.innerHTML = '';
+    if (!isInstructor()) return;
+    const banner = el('div', { className: 'container' });
+    const inner = el('div', { className: 'instructor-banner', style: { marginTop: '8px' } });
+    inner.appendChild(el('i', { className: 'fa-solid fa-flask' }));
+    inner.appendChild(el('span', {}, [
+      el('strong', { textContent: 'Instructor mode. ' }),
+      document.createTextNode('You can approve or fail any pending payment claim from the Dashboard.'),
+    ]));
+    banner.appendChild(inner);
+    mount.appendChild(banner);
+  }
+
+  /* ============================================================
+     21. DASHBOARD
      ============================================================ */
   function renderDashboard() {
     const container = document.getElementById('dashContainer');
@@ -1692,7 +2473,6 @@
     const plan = PLANS[user.plan] || null;
     const history = Auth.getHistory(user.id);
     const quota = Auth.getQuota(user);
-    const completedCount = history.filter(h => h.status === 'completed').length;
     const lastRun = history[0]?.date;
     const title = document.getElementById('dashTitle');
     if (title) title.textContent = 'Welcome back, ' + (user.name.split(' ')[0] || 'there');
@@ -1974,7 +2754,7 @@
       grid.appendChild(panel);
     }
 
-    // Lost email recovery
+    // Lost email recovery (Premium)
     {
       const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
       const hd = el('div', { className: 'feature-panel-head' });
@@ -2032,7 +2812,7 @@
       grid.appendChild(panel);
     }
 
-    // Batch wallets
+    // Batch wallets (Premium)
     {
       const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
       const hd = el('div', { className: 'feature-panel-head' });
@@ -2058,7 +2838,7 @@
       grid.appendChild(panel);
     }
 
-    // Webhooks
+    // Webhooks (Premium)
     {
       const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
       const hd = el('div', { className: 'feature-panel-head' });
@@ -2098,7 +2878,7 @@
   }
 
   /* ============================================================
-     CONTACT FORM
+     22. CONTACT FORM
      ============================================================ */
   const contactForm = document.getElementById('contactForm');
   if (contactForm) {
@@ -2110,171 +2890,163 @@
   }
 
   /* ============================================================
-     LIVE RECOVERY FEED — ENHANCED
+     23. LIVE RECOVERY FEED (RICH)
+     ------------------------------------------------------------
+     Each row shows sender → receiver, amount, USD, relative time,
+     and a 3-state pill. Amounts are realistic per network.
      ============================================================ */
+  const FEED_PRICES = { ETH: 3400, BNB: 600, POL: 0.5, BTC: 65000 };
+  const FEED_AMOUNT_RANGES = {
+    ETH: { min: 0.08, max: 12, dec: 4 },
+    BNB: { min: 0.4, max: 45, dec: 3 },
+    POL: { min: 80, max: 4200, dec: 1 },
+    BTC: { min: 0.0015, max: 0.6, dec: 5 },
+  };
+
+  function randAmount(ticker) {
+    const r = FEED_AMOUNT_RANGES[ticker] || { min: 1, max: 10, dec: 2 };
+    const n = r.min + Math.random() * (r.max - r.min);
+    return n.toFixed(r.dec);
+  }
+  function randEvmAddr() { return '0x' + randHex(40); }
+  function randBtcAddr() {
+    const prefixes = ['1', '3', 'bc1q'];
+    const p = prefixes[randInt(0, 2)];
+    const len = p === 'bc1q' ? 38 : 30;
+    return p + randHex(len).slice(0, len);
+  }
+
+  function buildRichRow(entry) {
+    const net = entry.net;
+    const row = el('div', { className: 'live-feed-row--rich' });
+    // Net tag
+    row.appendChild(el('span', {
+      className: 'net-tag',
+      style: { color: net.color, background: net.bg, padding: '2px 8px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: '800', letterSpacing: '0.04em', whiteSpace: 'nowrap' },
+      textContent: net.short,
+    }));
+    // Main body
+    const main = el('div', { className: 'lr-main' });
+    const route = el('div', { className: 'lr-route' });
+    route.appendChild(el('span', { className: 'lr-addr', textContent: short(entry.from, 8, 5), title: entry.from }));
+    route.appendChild(el('span', { className: 'lr-arrow' }, [el('i', { className: 'fa-solid fa-arrow-right' })]));
+    route.appendChild(el('span', { className: 'lr-addr recv', textContent: short(entry.to, 8, 5), title: entry.to }));
+    main.appendChild(route);
+    const detail = el('div', { className: 'lr-detail' });
+    detail.appendChild(el('span', { className: 'lr-amount', textContent: entry.amount + ' ' + entry.ticker }));
+    detail.appendChild(el('span', { className: 'lr-usd', textContent: '≈ ' + fmtMoney(entry.usd) }));
+    main.appendChild(detail);
+    row.appendChild(main);
+    // Time
+    row.appendChild(el('span', { className: 'lr-time', textContent: fmtAgo(entry.at) }));
+    // Status
+    const status = el('span', { className: 'lr-status ' + entry.state });
+    status.appendChild(el('span', { className: 'lr-status-dot' }));
+    status.appendChild(document.createTextNode(
+      entry.state === 'confirmed' ? 'Confirmed'
+        : entry.state === 'confirming' ? 'Confirming' : 'Pending'
+    ));
+    row.appendChild(status);
+    return row;
+  }
+
   function initLiveFeed() {
     const list = document.getElementById('liveFeedList');
     const countEl = document.getElementById('liveFeedCount');
     if (!list) return;
 
-    const NET_LIB = [
-      { name: 'ETH',  color: '#627eea', bg: 'rgba(98,126,234,0.12)',  ticker: 'ETH' },
-      { name: 'BNB',  color: '#f3ba2f', bg: 'rgba(243,186,47,0.14)',  ticker: 'BNB' },
-      { name: 'POL',  color: '#8247e5', bg: 'rgba(130,71,229,0.12)',  ticker: 'POL' },
-      { name: 'BTC',  color: '#f7931a', bg: 'rgba(247,147,26,0.14)',  ticker: 'BTC' },
-    ];
-    const STATES = ['scanning', 'deriving', 'completed'];
-    const MAX_ROWS = 5;
-
-    function randBtcAddr() { return 'bc1q' + randHex(8) + '…' + randHex(4); }
-    function randEvmAddr() { return '0x' + randHex(6) + '…' + randHex(4); }
-
-    function makeAmount(net) {
-      if (net.ticker === 'BTC') {
-        return (0.001 + Math.random() * 0.35).toFixed(4) + ' BTC';
-      }
-      if (net.ticker === 'BNB') {
-        return (0.05 + Math.random() * 4.5).toFixed(3) + ' BNB';
-      }
-      if (net.ticker === 'POL') {
-        return (10 + Math.random() * 480).toFixed(2) + ' POL';
-      }
-      return (0.01 + Math.random() * 1.8).toFixed(4) + ' ETH';
-    }
+    const NET_MAP = {
+      ethereum: { short: 'ETH', color: '#627eea', bg: 'rgba(98,126,234,0.12)' },
+      bsc: { short: 'BNB', color: '#f3ba2f', bg: 'rgba(243,186,47,0.14)' },
+      polygon: { short: 'POL', color: '#8247e5', bg: 'rgba(130,71,229,0.12)' },
+      bitcoin: { short: 'BTC', color: '#f7931a', bg: 'rgba(247,147,26,0.14)' },
+    };
+    const STATE_ORDER = ['pending', 'confirming', 'confirmed'];
 
     function makeEntry() {
-      const net = NET_LIB[randInt(0, 3)];
-      const st = STATES[randInt(0, 2)];
-      const progress = st === 'completed' ? 12 : randInt(2, 11);
-      const isBtc = net.ticker === 'BTC';
+      const keys = Object.keys(NET_MAP);
+      const netKey = keys[randInt(0, 3)];
+      const net = NET_MAP[netKey];
+      const ticker = net.short;
+      const fromAddr = netKey === 'bitcoin' ? randBtcAddr() : randEvmAddr();
+      const toAddr = netKey === 'bitcoin' ? randBtcAddr() : randEvmAddr();
+      const amount = randAmount(ticker);
+      const usd = parseFloat(amount) * (FEED_PRICES[ticker] || 0);
+      const stateIdx = randInt(0, 2);
       return {
-        net: net,
-        state: st,
-        progress: progress,
-        sender: isBtc ? randBtcAddr() : randEvmAddr(),
-        receiver: isBtc ? randBtcAddr() : randEvmAddr(),
-        amount: makeAmount(net),
-        createdAt: Date.now(),
+        netKey,
+        net,
+        ticker,
+        from: fromAddr,
+        to: toAddr,
+        amount,
+        usd,
+        state: STATE_ORDER[stateIdx],
+        at: new Date().toISOString(),
       };
     }
 
-    function renderRow(entry) {
-      const row = el('div', { className: 'live-feed-row' });
-      row.setAttribute('data-created-at', String(entry.createdAt));
-
-      /* network tag */
-      row.appendChild(el('span', {
-        className: 'net-tag',
-        style: { color: entry.net.color, background: entry.net.bg },
-        textContent: entry.net.name,
-      }));
-
-      /* sender → receiver */
-      const route = el('div', { className: 'live-feed-route' });
-      route.appendChild(el('span', { className: 'side', textContent: entry.sender, title: entry.sender }));
-      route.appendChild(el('span', { className: 'sep' }, [el('i', { className: 'fa-solid fa-arrow-right' })]));
-      route.appendChild(el('span', { className: 'side', textContent: entry.receiver, title: entry.receiver }));
-      row.appendChild(route);
-
-      /* amount */
-      row.appendChild(el('span', { className: 'live-feed-amount', textContent: entry.amount }));
-
-      /* time */
-      row.appendChild(el('span', { className: 'live-feed-time', textContent: 'just now' }));
-
-      /* status */
-      const label = entry.state === 'completed' ? 'Completed' : entry.state === 'deriving' ? 'Deriving ' + entry.progress + '/12' : 'Scanning ' + entry.progress + '/12';
-      const icon = entry.state === 'completed' ? 'fa-circle-check' : entry.state === 'deriving' ? 'fa-brain' : 'fa-satellite-dish';
-      row.appendChild(el('span', { className: 'status-pill ' + entry.state }, [
-        el('i', { className: 'fa-solid ' + icon }),
-        document.createTextNode(label),
-      ]));
-
-      return row;
+    const entries = [];
+    const MAX_ROWS = 6;
+    function renderAll() {
+      list.innerHTML = '';
+      entries.slice(0, MAX_ROWS).forEach(e => list.appendChild(buildRichRow(e)));
+      if (countEl) countEl.textContent = entries.filter(e => e.state !== 'confirmed').length + ' active';
     }
 
-    function updateCount() {
-      if (!countEl) return;
-      countEl.textContent = list.children.length + ' active';
+    // Seed
+    for (let i = 0; i < 4; i++) {
+      const e = makeEntry();
+      e.at = new Date(Date.now() - i * 9000).toISOString();
+      entries.push(e);
     }
-
-    function refreshTimes() {
-      const rows = list.querySelectorAll('.live-feed-row');
-      rows.forEach(row => {
-        const ts = parseInt(row.getAttribute('data-created-at') || '0', 10);
-        const timeEl = row.querySelector('.live-feed-time');
-        if (ts && timeEl) timeEl.textContent = relativeTime(ts);
-      });
-    }
+    renderAll();
 
     function tick() {
-      const entry = makeEntry();
-      const row = renderRow(entry);
-      list.insertBefore(row, list.firstChild);
-      while (list.children.length > MAX_ROWS) list.removeChild(list.lastChild);
-      updateCount();
-      refreshTimes();
-
-      /* occasionally advance a random existing row */
-      const rows = list.querySelectorAll('.live-feed-row');
-      if (rows.length > 1 && Math.random() < 0.5) {
-        const pick = rows[randInt(1, rows.length - 1)];
-        const statusEl = pick.querySelector('.status-pill');
-        if (!statusEl) return;
-        const cur = parseInt((statusEl.textContent.match(/(\d+)\/12/) || [0, '0'])[1], 10) || 0;
-        if (cur >= 12) return;
-        const next = Math.min(12, cur + randInt(1, 3));
-        if (next >= 12) {
-          statusEl.className = 'status-pill completed';
-          statusEl.innerHTML = '<i class="fa-solid fa-circle-check"></i>Completed';
-        } else if (next >= 6) {
-          statusEl.className = 'status-pill deriving';
-          statusEl.innerHTML = '<i class="fa-solid fa-brain"></i>Deriving ' + next + '/12';
-        } else {
-          statusEl.className = 'status-pill scanning';
-          statusEl.innerHTML = '<i class="fa-solid fa-satellite-dish"></i>Scanning ' + next + '/12';
-        }
+      // Occasionally advance an existing entry
+      const open = entries.filter(e => e.state !== 'confirmed');
+      if (open.length && Math.random() < 0.55) {
+        const pick = open[randInt(0, open.length - 1)];
+        if (pick.state === 'pending') pick.state = 'confirming';
+        else if (pick.state === 'confirming') pick.state = 'confirmed';
       }
+      // Add a new entry occasionally
+      if (Math.random() < 0.6) {
+        entries.unshift(makeEntry());
+        if (entries.length > MAX_ROWS) entries.length = MAX_ROWS;
+      }
+      renderAll();
+      setTimeout(tick, randInt(2400, 4800));
     }
-
-    /* Seed initial rows */
-    for (let i = 0; i < 4; i++) {
-      const entry = makeEntry();
-      entry.createdAt = Date.now() - (i + 1) * randInt(4000, 22000);
-      const row = renderRow(entry);
-      list.appendChild(row);
-    }
-    updateCount();
-    refreshTimes();
-
-    /* Ticker */
-    let stopped = false;
-    function scheduleNext() {
-      if (stopped) return;
-      setTimeout(() => {
-        if (!document.body.contains(list)) { stopped = true; return; }
-        tick();
-        scheduleNext();
-      }, randInt(2500, 4500));
-    }
-    scheduleNext();
-
-    /* Time refresh */
-    setInterval(() => {
-      if (!document.body.contains(list)) return;
-      refreshTimes();
-    }, 5000);
+    setTimeout(tick, 2400);
   }
 
   /* ============================================================
-     BOOT
+     24. BOOT
      ============================================================ */
-  console.log('%c🔒 PhraseRecovery-Bot', 'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;');
+  console.log('%c🔒 PhraseRecovery-Bot v8', 'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;');
   console.log('Controlled educational environment — no real recovery occurs.');
+  if (isInstructor()) console.log('%cInstructor mode active (simulate approvals).', 'color:#7C5CFF; font-weight:bold;');
 
   setupAuthPage();
   refreshAuthUI();
   initLiveFeed();
+  renderInstructorBanner();
+
+  // Re-check pending claims every 45s while a relevant page is visible
+  setInterval(() => {
+    const user = Auth.getCurrentUser();
+    if (!user) return;
+    const onDash = !document.querySelector('[data-page-content="dashboard"]')?.hidden;
+    const onPlans = !document.querySelector('[data-page-content="plans"]')?.hidden;
+    if (!onDash && !onPlans) return;
+    const before = (Auth.getPendingPayment(user.id) || {}).id;
+    checkPendingClaims();
+    const after = (Auth.getPendingPayment(user.id) || {}).id;
+    if (onDash) { renderPaymentClaims(); renderDashboard(); }
+    if (onPlans) { renderPayStatus(); if (before !== after) renderPlansPage(); }
+  }, 45_000);
+
   showPage('home');
 
 })();
