@@ -1,4 +1,12 @@
-
+/* ============================================================
+   verify.js — Human Verification Puzzle Module
+   Exposes: window.VerifyPuzzle
+     • init(mountEl, { mode, email, onSuccess, onCancel })
+     • reset()
+     • version
+   Two puzzle types (slider + sequence), 3 attempts, 30s cooldown,
+   per-challenge 5-minute TTL, single-use enforcement.
+   ============================================================ */
 (function () {
   'use strict';
   if (window.VerifyPuzzle) return;
@@ -6,13 +14,14 @@
   var CONFIG = {
     maxAttempts: 3,
     cooldownSeconds: 30,
-    successDelay: 800,
+    successDelay: 900,
     failResetDelay: 1400,
+    challengeTTL: 5 * 60 * 1000   // 5 min — challenge expires
   };
 
   var activeInstance = null;
 
-  /* ---------- tiny helpers ---------- */
+  /* ---------- helpers ---------- */
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
     if (attrs) {
@@ -45,14 +54,11 @@
   function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
 
   /* ============================================================
-     PUZZLE TYPE A — Slider drag to target zone
+     PUZZLE A — Slider drag to target zone
      ============================================================ */
   function buildSliderPuzzle(handlers) {
     var wrap = el('div', { className: 'puzzle-slider' });
-    var track = el('div', {
-      className: 'puzzle-slider-track',
-      role: 'presentation',
-    });
+    var track = el('div', { className: 'puzzle-slider-track' });
     var fill = el('div', { className: 'puzzle-slider-fill' });
     var target = el('div', { className: 'puzzle-slider-target' });
     var thumb = el('div', {
@@ -62,10 +68,9 @@
       'aria-label': 'Drag slider to the dashed target zone',
       'aria-valuemin': '0',
       'aria-valuemax': '100',
-      'aria-valuenow': '0',
+      'aria-valuenow': '0'
     });
 
-    // Target: random centre in [55, 85] %, tolerance ±6 % → forgiving window
     var targetPct = randInt(55, 85);
     var tolerance = 6;
     target.style.left = targetPct + '%';
@@ -76,7 +81,7 @@
     wrap.appendChild(track);
     wrap.appendChild(el('p', {
       className: 'puzzle-slider-hint',
-      textContent: 'Drag the slider so it lands inside the dashed green zone.',
+      textContent: 'Drag the slider so it lands inside the dashed green zone.'
     }));
 
     var solved = false;
@@ -99,7 +104,6 @@
       if (e.changedTouches && e.changedTouches[0]) return e.changedTouches[0].clientX;
       return e.clientX;
     }
-
     function onThumbDown(e) {
       if (solved) return;
       dragging = true;
@@ -163,12 +167,12 @@
         document.removeEventListener('pointerup', onUp);
         document.removeEventListener('pointercancel', onUp);
         thumb.removeEventListener('keydown', onKey);
-      },
+      }
     };
   }
 
   /* ============================================================
-     PUZZLE TYPE B — Click numbers 1..9 in order
+     PUZZLE B — Click numbers 1..9 in order
      ============================================================ */
   function buildSequencePuzzle(handlers) {
     var wrap = el('div', { className: 'puzzle-seq' });
@@ -184,7 +188,7 @@
     wrap.appendChild(el('p', {
       className: 'puzzle-slider-hint',
       style: { gridColumn: '1 / -1', marginBottom: '8px' },
-      textContent: 'Tap the numbers in order: 1 → 2 → 3 … → 9.',
+      textContent: 'Tap the numbers in order: 1 \u2192 2 \u2192 3 \u2026 \u2192 9.'
     }));
 
     order.forEach(function (n) {
@@ -192,7 +196,7 @@
         className: 'puzzle-seq-btn',
         type: 'button',
         textContent: String(n),
-        'aria-label': 'Number ' + n,
+        'aria-label': 'Number ' + n
       });
       btn.addEventListener('click', function () {
         if (locked || btn.classList.contains('done')) return;
@@ -221,12 +225,12 @@
 
     return {
       node: wrap,
-      cleanup: function () { locked = true; },
+      cleanup: function () { locked = true; }
     };
   }
 
   /* ============================================================
-     MAIN INIT — builds head/body/progress/status/actions + puzzle
+     INIT
      ============================================================ */
   function init(mount, opts) {
     opts = opts || {};
@@ -238,52 +242,48 @@
 
     var wrap = el('div', { className: 'puzzle-wrap' });
 
-    // -- head --
     var head = el('div', { className: 'puzzle-head' });
     var icon = el('div', { className: 'puzzle-icon' }, [
-      el('i', { className: 'fa-solid fa-shield-halved' }),
+      el('i', { className: 'fa-solid fa-shield-halved' })
     ]);
     head.appendChild(icon);
     head.appendChild(el('div', { className: 'puzzle-title', textContent: 'Human Verification' }));
     head.appendChild(el('div', {
       className: 'puzzle-sub',
-      textContent: 'Complete the puzzle below to confirm your session is human.',
+      textContent: 'Complete the puzzle below to confirm your session is human.'
     }));
     wrap.appendChild(head);
 
-    // -- progress dots --
     var progress = el('div', { className: 'puzzle-progress' });
     for (var i = 0; i < CONFIG.maxAttempts; i++) {
-      progress.appendChild(el('span', { className: 'puzzle-dot' + (i === 0 ? ' active' : '') }));
+      progress.appendChild(el('span', {
+        className: 'puzzle-dot' + (i === 0 ? ' active' : '')
+      }));
     }
     wrap.appendChild(progress);
 
-    // -- active puzzle body --
     var body = el('div', { className: 'puzzle-body' });
     wrap.appendChild(body);
 
-    // -- status line --
     var status = el('div', { className: 'puzzle-status' });
     wrap.appendChild(status);
 
-    // -- action row --
     var actions = el('div', { className: 'puzzle-actions' });
 
     var cancelBtn = el('button', { className: 'btn btn-ghost', type: 'button' }, [
-      el('i', { className: 'fa-solid fa-arrow-left' }),
-      ' Back',
+      el('i', { className: 'fa-solid fa-arrow-left' }), ' Back'
     ]);
     cancelBtn.addEventListener('click', function () {
+      destroy();
       if (opts.onCancel) opts.onCancel();
     });
     actions.appendChild(cancelBtn);
 
     var refreshBtn = el('button', { className: 'btn btn-ghost', type: 'button' }, [
-      el('i', { className: 'fa-solid fa-rotate' }),
-      ' New Puzzle',
+      el('i', { className: 'fa-solid fa-rotate' }), ' New Puzzle'
     ]);
     refreshBtn.addEventListener('click', function () {
-      if (cooldownTimer) return; // ignore during cooldown
+      if (cooldownInterval) return;
       startPuzzle();
     });
     actions.appendChild(refreshBtn);
@@ -291,13 +291,26 @@
     wrap.appendChild(actions);
     mount.appendChild(wrap);
 
-    // ---- internal state ----
+    /* ---- internal state ---- */
     var attempts = 0;
-    var typeIndex = Math.floor(Math.random() * 2); // random first puzzle
+    var typeIndex = Math.floor(Math.random() * 2);
     var activePuzzle = null;
-    var cooldownTimer = null;
     var cooldownInterval = null;
+    var ttlTimer = null;
     var finished = false;
+
+    function armTTL() {
+      if (ttlTimer) clearTimeout(ttlTimer);
+      ttlTimer = setTimeout(function () {
+        if (finished) return;
+        destroyPuzzle();
+        body.innerHTML = '';
+        status.className = 'puzzle-status err';
+        status.textContent = 'Challenge expired. Please refresh.';
+        icon.className = 'puzzle-icon err';
+        icon.innerHTML = '<i class="fa-solid fa-clock"></i>';
+      }, CONFIG.challengeTTL);
+    }
 
     function updateDots() {
       var dots = progress.querySelectorAll('.puzzle-dot');
@@ -308,8 +321,12 @@
       });
     }
 
-    function startPuzzle() {
+    function destroyPuzzle() {
       if (activePuzzle) { activePuzzle.cleanup(); activePuzzle = null; }
+    }
+
+    function startPuzzle() {
+      destroyPuzzle();
       body.innerHTML = '';
       status.className = 'puzzle-status';
       status.textContent = '';
@@ -324,14 +341,16 @@
       else activePuzzle = buildSequencePuzzle(handlers);
 
       body.appendChild(activePuzzle.node);
+      armTTL();
     }
 
     function handleSolved() {
       if (finished) return;
       finished = true;
+      if (ttlTimer) { clearTimeout(ttlTimer); ttlTimer = null; }
 
       status.className = 'puzzle-status ok';
-      status.textContent = 'Verification successful. Continuing…';
+      status.textContent = 'Verification successful. Continuing\u2026';
       icon.className = 'puzzle-icon ok';
       icon.innerHTML = '<i class="fa-solid fa-check"></i>';
 
@@ -341,6 +360,7 @@
       if (lastDot) lastDot.classList.add('done');
 
       actions.style.display = 'none';
+      destroyPuzzle();
 
       setTimeout(function () {
         if (opts.onSuccess) opts.onSuccess();
@@ -373,7 +393,8 @@
     }
 
     function startCooldown() {
-      if (activePuzzle) { activePuzzle.cleanup(); activePuzzle = null; }
+      destroyPuzzle();
+      if (ttlTimer) { clearTimeout(ttlTimer); ttlTimer = null; }
       body.innerHTML = '';
       status.className = 'puzzle-status';
       status.textContent = '';
@@ -386,7 +407,7 @@
       cd.appendChild(el('div', { className: 'puzzle-cooldown-title', textContent: 'Too Many Attempts' }));
       cd.appendChild(el('div', {
         className: 'puzzle-cooldown-sub',
-        textContent: 'Please wait while we reset the challenge.',
+        textContent: 'Please wait while we reset the challenge.'
       }));
       var timerEl = el('div', { className: 'puzzle-cooldown-timer', textContent: remaining + 's' });
       cd.appendChild(timerEl);
@@ -409,9 +430,9 @@
     }
 
     function destroy() {
-      if (activePuzzle) { activePuzzle.cleanup(); activePuzzle = null; }
+      destroyPuzzle();
       if (cooldownInterval) { clearInterval(cooldownInterval); cooldownInterval = null; }
-      if (cooldownTimer) { clearTimeout(cooldownTimer); cooldownTimer = null; }
+      if (ttlTimer) { clearTimeout(ttlTimer); ttlTimer = null; }
       finished = true;
     }
 
@@ -429,6 +450,6 @@
   window.VerifyPuzzle = {
     init: init,
     reset: reset,
-    version: '1.0.0',
+    version: '1.1.0'
   };
 })();
