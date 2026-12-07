@@ -1,19 +1,11 @@
 /* ============================================================
-   PhraseRecovery-Bot — app.js (v8)
-   Full rewrite: preserves all v7 behaviour, adds
-     • Rich live-recovery feed (sender → receiver, amount, USD, time)
-     • Watch-wallet registry (unlimited, per-account, live balances)
-     • Crypto-only subscription checkout (credit disabled)
-     • Tx-hash + screenshot upload → "under review" pending claim
-     • Dashboard pending-claim cards with auto-approve
-     • Instructor override via ?instructor=1
+   app.js — PhraseRecovery-Bot v9
+   Controlled educational environment.
    ============================================================ */
 (function () {
   'use strict';
 
-  /* ============================================================
-     1. UTILITIES
-     ============================================================ */
+  /* ---------- Helpers ---------- */
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
     if (attrs) {
@@ -31,11 +23,8 @@
     if (children) {
       (Array.isArray(children) ? children : [children]).forEach(c => {
         if (c === null || c === undefined || c === false) return;
-        node.appendChild(
-          typeof c === 'string' || typeof c === 'number'
-            ? document.createTextNode(String(c))
-            : c
-        );
+        node.appendChild(typeof c === 'string' || typeof c === 'number'
+          ? document.createTextNode(String(c)) : c);
       });
     }
     return node;
@@ -48,14 +37,9 @@
     const f = front || 8, b = back || 6;
     return addr.length <= f + b + 1 ? addr : addr.slice(0, f) + '…' + addr.slice(-b);
   }
-  function fmtDuration(sec) {
-    if (sec < 60) return sec + 's';
-    const m = Math.floor(sec / 60), s = sec % 60;
-    return s ? `${m}m ${s}s` : `${m}m`;
-  }
-  function fmtMoney(n) {
-    return '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
-  }
+  const fmtDuration = sec => sec < 60 ? sec + 's'
+    : (Math.floor(sec / 60) + 'm' + (sec % 60 ? ' ' + (sec % 60) + 's' : ''));
+  const fmtMoney = n => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
   function fmtDate(iso) {
     try {
       const d = new Date(iso);
@@ -75,7 +59,6 @@
     if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
     return Math.floor(diff / 86400) + 'd ago';
   }
-
   let toastTimer;
   function toast(msg, type) {
     const t = document.getElementById('toast');
@@ -83,7 +66,7 @@
     clearTimeout(toastTimer);
     const icon = type === 'warn' ? 'fa-triangle-exclamation'
       : type === 'error' ? 'fa-circle-exclamation'
-      : 'fa-circle-check';
+        : 'fa-circle-check';
     t.innerHTML = '<i class="fa-solid ' + icon + '"></i><span></span>';
     t.querySelector('span').textContent = msg;
     t.classList.add('show');
@@ -92,19 +75,15 @@
   function copy(text, message) {
     const successMsg = message || 'Copied to clipboard';
     if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text)
-        .then(() => toast(successMsg))
-        .catch(() => toast('Copy failed', 'error'));
+      navigator.clipboard.writeText(text).then(() => toast(successMsg)).catch(() => toast('Copy failed', 'error'));
       return;
     }
     const ta = document.createElement('textarea');
     ta.value = text; ta.style.position = 'fixed'; ta.style.top = '-1000px';
     document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); toast(successMsg); }
-    catch (e) { toast('Copy failed', 'error'); }
+    try { document.execCommand('copy'); toast(successMsg); } catch (e) { toast('Copy failed', 'error'); }
     ta.remove();
   }
-
   function fnv1a(str) {
     let h = 0x811c9dc5;
     for (let i = 0; i < str.length; i++) {
@@ -123,14 +102,14 @@
     };
   }
 
-  /* ============================================================
-     2. PLANS
-     ============================================================ */
+  /* ---------- Plans (with yearly 30% discount) ---------- */
+  const YEARLY_DISCOUNT = 0.30;
   const PLANS = {
     basic: {
       id: 'basic', name: 'Basic', tagline: 'Free starter tier',
       price: 0, period: 'month', wordLimit: 11, runLimit: 3,
       icon: 'fa-seedling',
+      priceYearly: 0, yearlySavings: 0, yearlyEffectiveMonthly: 0,
       features: [
         '11-word recovery (word 12 locked)',
         '3 recovery runs per month',
@@ -139,18 +118,13 @@
         'Basic dashboard &amp; history',
         'Community support',
       ],
-      lockedFeats: [
-        'Full 12-word phrase',
-        'History export',
-        '2FA &amp; security tools',
-        'Lost email recovery',
-        'API access',
-      ],
+      lockedFeats: ['Full 12-word phrase', 'History export', '2FA &amp; security tools', 'Lost email recovery', 'API access'],
     },
     standard: {
       id: 'standard', name: 'Standard', tagline: 'For active forensic teams',
       price: 100, period: 'month', wordLimit: 12, runLimit: 25,
       featured: true, icon: 'fa-shield-halved',
+      priceYearly: 840, yearlySavings: 360, yearlyEffectiveMonthly: 70,
       features: [
         'Full 12-word recovery',
         '25 recovery runs per month',
@@ -160,17 +134,13 @@
         'API key issuance',
         'Priority support',
       ],
-      lockedFeats: [
-        'Lost email recovery',
-        'Batch wallet recovery',
-        'Webhook integration',
-        'Unlimited runs',
-      ],
+      lockedFeats: ['Lost email recovery', 'Batch wallet recovery', 'Webhook integration', 'Unlimited runs'],
     },
     premium: {
       id: 'premium', name: 'Premium', tagline: 'For enterprise security labs',
       price: 250, period: 'month', wordLimit: 12, runLimit: Infinity,
       icon: 'fa-crown',
+      priceYearly: 2100, yearlySavings: 900, yearlyEffectiveMonthly: 175,
       features: [
         'Full 12-word recovery',
         'Unlimited recovery runs',
@@ -186,31 +156,21 @@
   };
   const PLAN_LIST = [PLANS.basic, PLANS.standard, PLANS.premium];
 
-  /* ============================================================
-     3. PAYMENT CONFIG (crypto-only checkout)
-     ------------------------------------------------------------
-     Addresses are rendered literally as supplied. Validation is
-     performed per-chain so students can spot truncated hashes.
-     ============================================================ */
+  /* ---------- Payment config ---------- */
   const PAYMENT_CONFIG = {
     assets: [
-      { id: 'eth', name: 'Ethereum', ticker: 'ETH', icon: 'fa-brands fa-ethereum',
-        color: '#627eea', address: '0x8035952337',
-        explorer: 'https://etherscan.io/tx/', chain: 'evm' },
-      { id: 'bnb', name: 'BNB Smart Chain', ticker: 'BNB', icon: 'fa-solid fa-cubes',
-        color: '#f3ba2f', address: '0x8035952337',
-        explorer: 'https://bscscan.com/tx/', chain: 'evm' },
-      { id: 'pol', name: 'Polygon', ticker: 'POL', icon: 'fa-solid fa-hexagon-nodes',
-        color: '#8247e5', address: '8035952337',
-        explorer: 'https://polygonscan.com/tx/', chain: 'evm' },
-      { id: 'btc', name: 'Bitcoin', ticker: 'BTC', icon: 'fa-brands fa-bitcoin',
-        color: '#f7931a', address: '7086949445',
-        explorer: 'https://mempool.space/tx/', chain: 'btc' },
+      { id: 'eth', name: 'Ethereum', ticker: 'ETH', icon: 'fa-brands fa-ethereum', color: '#627eea',
+        address: '0x8035952337', explorer: 'https://etherscan.io/tx/', chain: 'evm' },
+      { id: 'bnb', name: 'BNB Smart Chain', ticker: 'BNB', icon: 'fa-solid fa-cubes', color: '#f3ba2f',
+        address: '0x8035952337', explorer: 'https://bscscan.com/tx/', chain: 'evm' },
+      { id: 'pol', name: 'Polygon', ticker: 'POL', icon: 'fa-solid fa-hexagon-nodes', color: '#8247e5',
+        address: '8035952337', explorer: 'https://polygonscan.com/tx/', chain: 'evm' },
+      { id: 'btc', name: 'Bitcoin', ticker: 'BTC', icon: 'fa-brands fa-bitcoin', color: '#f7931a',
+        address: '7086949445', explorer: 'https://mempool.space/tx/', chain: 'btc' },
     ],
-    autoReviewMs: 10 * 60 * 1000, // 10 minutes
+    // Verification always fails (unless instructor skip-verify is enabled)
+    failAfterMs: 5000,
   };
-
-  // Per-chain format check — returns {valid, hint}
   function validatePaymentAddress(asset) {
     if (!asset) return { valid: false, hint: '' };
     const a = asset.address;
@@ -219,27 +179,25 @@
       return { valid: ok, hint: ok ? 'Valid EVM address format.' : 'Expected 42 characters starting with 0x.' };
     }
     if (asset.chain === 'btc') {
-      const legacy = /^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/.test(a);
-      const bech = /^bc1[a-zA-HJ-NP-Z0-9]{25,62}$/.test(a);
-      const ok = legacy || bech;
-      return { valid: ok, hint: ok ? 'Valid Bitcoin address format.' : 'Expected a legacy (26–35) or bech32 (42–62) address.' };
+      const ok = /^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/.test(a) || /^bc1[a-zA-HJ-NP-Z0-9]{25,62}$/.test(a);
+      return { valid: ok, hint: ok ? 'Valid Bitcoin address format.' : 'Expected a legacy or bech32 address.' };
     }
     return { valid: false, hint: 'Unknown chain.' };
   }
 
-  /* ============================================================
-     4. STORAGE + AUTH
-     ============================================================ */
+  /* ---------- Storage ---------- */
   const STORAGE = {
-    users: 'prb:v8:users',
-    session: 'prb:v8:session',
-    history: 'prb:v8:history:',
-    watchlist: 'prb:v8:watch:',
-    payments: 'prb:v8:pay:',
+    users: 'prb:v9:users',
+    session: 'prb:v9:session',
+    history: 'prb:v9:history:',
+    watchlist: 'prb:v9:watch:',
+    payments: 'prb:v9:pay:',
+    config: 'prb:v9:config',
     legacy: [
       'prb_users_v1', 'prb_session_v1', 'prb_history_v1_',
       'prb:v6:users', 'prb:v6:session', 'prb:v6:otp',
       'prb:v7:users', 'prb:v7:session',
+      'prb:v8:users', 'prb:v8:session',
     ],
   };
   function wipeLegacy() {
@@ -251,16 +209,34 @@
         if (!k) continue;
         if (k.startsWith('prb_history_v1_') ||
             k.startsWith('prb:v6:history:') ||
-            k.startsWith('prb:v7:history:')) {
-          toRemove.push(k);
-        }
+            k.startsWith('prb:v7:history:') ||
+            k.startsWith('prb:v8:history:') ||
+            k.startsWith('prb:v8:watch:') ||
+            k.startsWith('prb:v8:pay:')) toRemove.push(k);
       }
       toRemove.forEach(k => localStorage.removeItem(k));
     } catch (e) {}
   }
   wipeLegacy();
 
-  const SALT = 'prb_sandbox_v8';
+  /* ---------- Config (instructor skip-verify) ---------- */
+  function getConfig() {
+    try { return JSON.parse(localStorage.getItem(STORAGE.config) || '{}'); }
+    catch (e) { return {}; }
+  }
+  function setConfig(patch) {
+    const c = Object.assign(getConfig(), patch);
+    try { localStorage.setItem(STORAGE.config, JSON.stringify(c)); } catch (e) {}
+    return c;
+  }
+  function isSkipVerifyEnabled() { return getConfig().skipVerify === true; }
+  function isInstructor() {
+    try { return new URLSearchParams(window.location.search).get('instructor') === '1'; }
+    catch (e) { return false; }
+  }
+
+  /* ---------- Password hashing ---------- */
+  const SALT = 'prb_sandbox_v9';
   function hashPassword(pw) {
     const s = SALT + pw + SALT;
     const h1 = fnv1a(s).toString(16).padStart(8, '0');
@@ -268,26 +244,24 @@
     return h1 + h2;
   }
 
+  /* ============================================================
+     AUTH
+     ============================================================ */
   const Auth = (function () {
-    function getUsers() {
-      try { return JSON.parse(localStorage.getItem(STORAGE.users) || '[]'); }
-      catch (e) { return []; }
-    }
-    function saveUsers(list) {
-      try { localStorage.setItem(STORAGE.users, JSON.stringify(list)); } catch (e) {}
-    }
-    function getSession() {
-      try { return JSON.parse(localStorage.getItem(STORAGE.session) || 'null'); }
-      catch (e) { return null; }
-    }
+    function getUsers() { try { return JSON.parse(localStorage.getItem(STORAGE.users) || '[]'); } catch (e) { return []; } }
+    function saveUsers(list) { try { localStorage.setItem(STORAGE.users, JSON.stringify(list)); } catch (e) {} }
+    function getSession() { try { return JSON.parse(localStorage.getItem(STORAGE.session) || 'null'); } catch (e) { return null; } }
     function saveSession(s) {
-      try { s ? localStorage.setItem(STORAGE.session, JSON.stringify(s)) : localStorage.removeItem(STORAGE.session); }
-      catch (e) {}
+      try { s ? localStorage.setItem(STORAGE.session, JSON.stringify(s)) : localStorage.removeItem(STORAGE.session); } catch (e) {}
     }
     function nextMonthStart() {
       const d = new Date();
-      d.setMonth(d.getMonth() + 1);
-      d.setDate(1); d.setHours(0, 0, 0, 0);
+      d.setMonth(d.getMonth() + 1); d.setDate(1); d.setHours(0, 0, 0, 0);
+      return d.getTime();
+    }
+    function nextYearStart() {
+      const d = new Date();
+      d.setFullYear(d.getFullYear() + 1); d.setDate(1); d.setHours(0, 0, 0, 0);
       return d.getTime();
     }
     function getCurrentUser() {
@@ -297,7 +271,7 @@
       if (!u) return null;
       if (u.runsResetAt && Date.now() > u.runsResetAt) {
         u.runsUsed = 0;
-        u.runsResetAt = nextMonthStart();
+        u.runsResetAt = u.billingCycle === 'yearly' ? nextYearStart() : nextMonthStart();
         const all = getUsers();
         const idx = all.findIndex(x => x.id === u.id);
         if (idx >= 0) { all[idx] = u; saveUsers(all); }
@@ -315,13 +289,12 @@
       const user = {
         id: 'usr_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8),
         name: name.trim(), email: ne, passHash: hashPassword(password),
-        plan: 'basic', planSince: new Date().toISOString(),
+        plan: 'basic', planSince: new Date().toISOString(), billingCycle: 'monthly',
         runsUsed: 0, runsResetAt: nextMonthStart(),
         twoFA: false, apiKey: null,
         createdAt: new Date().toISOString(),
       };
-      users.push(user);
-      saveUsers(users);
+      users.push(user); saveUsers(users);
       saveSession({ userId: user.id, loggedInAt: new Date().toISOString() });
       return { ok: true, user };
     }
@@ -349,8 +322,7 @@
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ne)) return { ok: false, error: 'Please enter a valid email address.' };
       if (password !== confirm) return { ok: false, error: 'Passwords do not match.' };
       if (!password || password.length < 8) return { ok: false, error: 'Password must be at least 8 characters.' };
-      const users = getUsers();
-      if (users.some(u => u.email === ne)) return { ok: false, error: 'An account with this email already exists.' };
+      if (getUsers().some(u => u.email === ne)) return { ok: false, error: 'An account with this email already exists.' };
       return { ok: true };
     }
     function logout() { saveSession(null); }
@@ -361,14 +333,16 @@
       const idx = users.findIndex(u => u.id === cur.id);
       if (idx < 0) return null;
       const updated = mutator(users[idx]) || users[idx];
-      users[idx] = updated;
-      saveUsers(users);
+      users[idx] = updated; saveUsers(users);
       return updated;
     }
-    function setPlan(planId) {
+    function setPlan(planId, cycle) {
       return updateUser(u => {
         u.plan = planId;
         u.planSince = planId ? new Date().toISOString() : null;
+        u.billingCycle = cycle || 'monthly';
+        u.runsUsed = 0;
+        u.runsResetAt = (cycle === 'yearly') ? nextYearStart() : nextMonthStart();
         return u;
       });
     }
@@ -397,35 +371,22 @@
       const cur = getCurrentUser();
       if (!cur) return;
       updateUser(u => {
-        if (!u.runsResetAt || Date.now() > u.runsResetAt) u.runsResetAt = nextMonthStart();
+        if (!u.runsResetAt || Date.now() > u.runsResetAt)
+          u.runsResetAt = u.billingCycle === 'yearly' ? nextYearStart() : nextMonthStart();
         u.runsUsed = (u.runsUsed || 0) + 1;
         return u;
       });
     }
-    function getHistory(userId) {
-      try { return JSON.parse(localStorage.getItem(STORAGE.history + userId) || '[]'); }
-      catch (e) { return []; }
-    }
+    function getHistory(userId) { try { return JSON.parse(localStorage.getItem(STORAGE.history + userId) || '[]'); } catch (e) { return []; } }
     function addHistory(userId, entry) {
       const list = getHistory(userId);
       list.unshift(entry);
       if (list.length > 100) list.length = 100;
       try { localStorage.setItem(STORAGE.history + userId, JSON.stringify(list)); } catch (e) {}
     }
-    function clearHistory(userId) {
-      try { localStorage.removeItem(STORAGE.history + userId); } catch (e) {}
-    }
-
-    /* ---- Watchlist (per-account) ---- */
-    function getWatchlist(userId) {
-      if (!userId) return null;
-      try { return JSON.parse(localStorage.getItem(STORAGE.watchlist + userId) || '[]'); }
-      catch (e) { return []; }
-    }
-    function saveWatchlist(userId, list) {
-      if (!userId) return;
-      try { localStorage.setItem(STORAGE.watchlist + userId, JSON.stringify(list)); } catch (e) {}
-    }
+    function clearHistory(userId) { try { localStorage.removeItem(STORAGE.history + userId); } catch (e) {} }
+    function getWatchlist(userId) { if (!userId) return null; try { return JSON.parse(localStorage.getItem(STORAGE.watchlist + userId) || '[]'); } catch (e) { return []; } }
+    function saveWatchlist(userId, list) { if (!userId) return; try { localStorage.setItem(STORAGE.watchlist + userId, JSON.stringify(list)); } catch (e) {} }
     function addWatch(userId, item) {
       const list = getWatchlist(userId) || [];
       if (list.some(w => w.address.toLowerCase() === item.address.toLowerCase() && w.network === item.network)) return false;
@@ -435,26 +396,15 @@
       saveWatchlist(userId, list);
       return true;
     }
-    function removeWatch(userId, id) {
-      const list = (getWatchlist(userId) || []).filter(w => w.id !== id);
-      saveWatchlist(userId, list);
-    }
-
-    /* ---- Payments (pending claims) ---- */
-    function getPayments(userId) {
-      if (!userId) return [];
-      try { return JSON.parse(localStorage.getItem(STORAGE.payments + userId) || '[]'); }
-      catch (e) { return []; }
-    }
-    function savePayments(userId, list) {
-      if (!userId) return;
-      try { localStorage.setItem(STORAGE.payments + userId, JSON.stringify(list)); } catch (e) {}
-    }
+    function removeWatch(userId, id) { saveWatchlist(userId, (getWatchlist(userId) || []).filter(w => w.id !== id)); }
+    function getPayments(userId) { if (!userId) return []; try { return JSON.parse(localStorage.getItem(STORAGE.payments + userId) || '[]'); } catch (e) { return []; } }
+    function savePayments(userId, list) { if (!userId) return; try { localStorage.setItem(STORAGE.payments + userId, JSON.stringify(list)); } catch (e) {} }
     function addPayment(userId, claim) {
       const list = getPayments(userId);
       claim.id = 'pay_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
       claim.submittedAt = new Date().toISOString();
       claim.status = 'examining';
+      claim.attemptCount = 1;
       list.unshift(claim);
       savePayments(userId, list);
       return claim;
@@ -467,49 +417,35 @@
       savePayments(userId, list);
       return list[idx];
     }
-    function getPendingPayment(userId) {
-      return getPayments(userId).find(p => p.status === 'examining') || null;
-    }
-
+    function getPendingPayment(userId) { return getPayments(userId).find(p => p.status === 'examining') || null; }
+    function getFailedPayment(userId) { return getPayments(userId).find(p => p.status === 'failed') || null; }
     return {
       signup, login, validateLogin, validateSignup, logout,
       getCurrentUser, updateUser, setPlan, getPlan,
       getQuota, canCompleteRecovery, recordRun,
       getHistory, addHistory, clearHistory,
       getWatchlist, addWatch, removeWatch,
-      getPayments, addPayment, updatePayment, getPendingPayment,
+      getPayments, addPayment, updatePayment,
+      getPendingPayment, getFailedPayment,
     };
   })();
 
-  /* ============================================================
-     5. SEEDED HOUSE WATCHLIST (shown when signed-out)
-     ------------------------------------------------------------
-     Public, well-known watch-only addresses. Signed-out users
-     can click "Use this wallet" to try the console; persistence
-     requires an account.
-     ============================================================ */
+  /* ---------- House watchlist ---------- */
   const HOUSE_WATCHLIST = [
-    { network: 'ethereum', label: 'Vitalik · Public Wallet',
-      address: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045' },
-    { network: 'ethereum', label: 'Binance Hot Wallet 20',
-      address: '0xF977814e90dA44bFA03b6295A0616a897441aceC' },
-    { network: 'bsc', label: 'BSC · Known Whale',
-      address: '0x8894E0a0c962CB723c1976a4421c95949bE2D4E3' },
-    { network: 'polygon', label: 'Polygon · Bridge',
-      address: '0x40ec5B33f54e0E8A33A975908C5BA1c14e5BbbDf' },
-    { network: 'bitcoin', label: 'Genesis Address',
-      address: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa' },
-    { network: 'bitcoin', label: 'Bitfinex Cold',
-      address: '3JZq4atUahhuA9rLhXLMhhTo133J9rF97j' },
+    { network: 'ethereum', label: 'Vitalik · Public Wallet', address: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045' },
+    { network: 'ethereum', label: 'Binance Hot Wallet 20', address: '0xF977814e90dA44bFA03b6295A0616a897441aceC' },
+    { network: 'bsc', label: 'BSC · Known Whale', address: '0x8894E0a0c962CB723c1976a4421c95949bE2D4E3' },
+    { network: 'polygon', label: 'Polygon · Bridge', address: '0x40ec5B33f54e0E8A33A975908C5BA1c14e5BbbDf' },
+    { network: 'bitcoin', label: 'Genesis Address', address: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa' },
+    { network: 'bitcoin', label: 'Bitfinex Cold', address: '3JZq4atUahhuA9rLhXLMhhTo133J9rF97j' },
   ];
 
-  /* ============================================================
-     6. ROUTER
-     ============================================================ */
+  /* ---------- Router ---------- */
   const PAGES = ['home', 'console', 'plans', 'technology', 'security', 'developers', 'contact', 'login', 'dashboard'];
   const PROTECTED = ['dashboard', 'console'];
   let wizardMounted = false;
   let pendingRedirect = null;
+  let billingCycle = 'monthly';
 
   function showPage(name) {
     if (!PAGES.includes(name)) name = 'home';
@@ -556,10 +492,6 @@
       showLegalModal(node.dataset.legal);
     });
   });
-
-  /* ============================================================
-     7. MOBILE NAV
-     ============================================================ */
   const nav = document.getElementById('nav');
   const menuBtn = document.getElementById('menuBtn');
   function closeMenu() {
@@ -581,24 +513,17 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
   }
 
-  /* ============================================================
-     8. NETWORKS + WORDLIST
-     ============================================================ */
+  /* ---------- Networks + wordlist ---------- */
   const NETWORKS = {
-    ethereum: { name: 'Ethereum', ticker: 'ETH', icon: 'fa-brands fa-ethereum',
-      color: '#627eea', rpc: 'https://ethereum-rpc.publicnode.com',
-      explorer: 'https://etherscan.io/address/', priceId: 'ethereum' },
-    bsc: { name: 'BNB Smart Chain', ticker: 'BNB', icon: 'fa-solid fa-cubes',
-      color: '#f3ba2f', rpc: 'https://bsc-rpc.publicnode.com',
-      explorer: 'https://bscscan.com/address/', priceId: 'binancecoin' },
-    polygon: { name: 'Polygon', ticker: 'POL', icon: 'fa-solid fa-hexagon-nodes',
-      color: '#8247e5', rpc: 'https://polygon-bor-rpc.publicnode.com',
-      explorer: 'https://polygonscan.com/address/', priceId: 'matic-network' },
-    bitcoin: { name: 'Bitcoin', ticker: 'BTC', icon: 'fa-brands fa-bitcoin',
-      color: '#f7931a', rpc: null,
-      explorer: 'https://mempool.space/address/', priceId: 'bitcoin' },
+    ethereum: { name: 'Ethereum', ticker: 'ETH', icon: 'fa-brands fa-ethereum', color: '#627eea',
+      rpc: 'https://ethereum-rpc.publicnode.com', explorer: 'https://etherscan.io/address/', priceId: 'ethereum' },
+    bsc: { name: 'BNB Smart Chain', ticker: 'BNB', icon: 'fa-solid fa-cubes', color: '#f3ba2f',
+      rpc: 'https://bsc-rpc.publicnode.com', explorer: 'https://bscscan.com/address/', priceId: 'binancecoin' },
+    polygon: { name: 'Polygon', ticker: 'POL', icon: 'fa-solid fa-hexagon-nodes', color: '#8247e5',
+      rpc: 'https://polygon-bor-rpc.publicnode.com', explorer: 'https://polygonscan.com/address/', priceId: 'matic-network' },
+    bitcoin: { name: 'Bitcoin', ticker: 'BTC', icon: 'fa-brands fa-bitcoin', color: '#f7931a',
+      rpc: null, explorer: 'https://mempool.space/address/', priceId: 'bitcoin' },
   };
-
   const RAW_WORDLIST = [
     'abandon','ability','able','about','above','absent','absorb','abstract','absurd','abuse','access','accident',
     'baby','bachelor','bacon','badge','bag','balance','balcony','ball','bamboo','banana','banner','bar',
@@ -629,9 +554,7 @@
   ];
   const WORDLIST = Array.from(new Set(RAW_WORDLIST)).sort((a, b) => a.localeCompare(b));
 
-  /* ============================================================
-     9. STATE + CONFIG
-     ============================================================ */
+  /* ---------- Wizard state ---------- */
   const TOTAL_STEPS = 9;
   const WORD_COUNT = 12;
   const INTERRUPT_AT = 11;
@@ -640,16 +563,13 @@
     [14000, 24000], [14000, 24000], [14000, 24000], [14000, 24000],
     [14000, 24000], [14000, 24000], [14000, 24000],
   ];
-
   const state = {
     step: 0, network: null, watchAddress: '', destAddress: '',
     balance: null, usdValue: null, price: null, txCount: null, tokens: [],
     gasPrice: null, phrase: [], fingerprint: '', attempt: 1, scanToken: 0, completed: false,
   };
 
-  /* ============================================================
-     10. DERIVATION
-     ============================================================ */
+  /* ---------- Derivation ---------- */
   function derivePhrase(address) {
     const seed = fnv1a(`wallet-phrase:v5:${address.toLowerCase()}`);
     const rand = mulberry32(seed);
@@ -657,8 +577,7 @@
     while (out.length < WORD_COUNT) {
       const w = WORDLIST[Math.floor(rand() * WORDLIST.length)];
       if (used.has(w)) continue;
-      used.add(w);
-      out.push(w);
+      used.add(w); out.push(w);
     }
     return out;
   }
@@ -674,13 +593,10 @@
     state.fingerprint = deriveFingerprint(state.watchAddress);
   }
 
-  /* ============================================================
-     11. RPC FETCHERS
-     ============================================================ */
+  /* ---------- RPC helpers ---------- */
   async function rpcCall(url, method, params) {
     const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     });
     if (!res.ok) throw new Error('RPC HTTP ' + res.status);
@@ -739,9 +655,7 @@
     } catch (e) { return null; }
   }
 
-  /* ============================================================
-     12. MODAL SYSTEM
-     ============================================================ */
+  /* ---------- Modal ---------- */
   let modalCloseHandler = null;
   function openModal(contentNode, opts) {
     opts = opts || {};
@@ -751,9 +665,8 @@
     card.className = 'modal-card' + (opts.className ? ' ' + opts.className : '');
     card.innerHTML = '';
     if (!opts.noClose) {
-      const closeBtn = el('button', { type: 'button', className: 'modal-close', 'aria-label': 'Close' }, [
-        el('i', { className: 'fa-solid fa-xmark' }),
-      ]);
+      const closeBtn = el('button', { type: 'button', className: 'modal-close', 'aria-label': 'Close' },
+        [el('i', { className: 'fa-solid fa-xmark' })]);
       closeBtn.addEventListener('click', closeModal);
       card.appendChild(closeBtn);
     }
@@ -772,9 +685,7 @@
     if (modalCloseHandler) { try { modalCloseHandler(); } catch (e) {} }
     modalCloseHandler = null;
   }
-  document.addEventListener('click', e => {
-    if (e.target.closest('[data-modal-close]')) closeModal();
-  });
+  document.addEventListener('click', e => { if (e.target.closest('[data-modal-close]')) closeModal(); });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       const modal = document.getElementById('modal');
@@ -782,6 +693,7 @@
     }
   });
 
+  /* ---------- Legal modal ---------- */
   function showLegalModal(type) {
     const data = {
       terms: {
@@ -824,21 +736,17 @@
     openModal(wrap);
   }
 
-  /* ============================================================
-     13. LIMIT WALL
-     ============================================================ */
+  /* ---------- Limit wall ---------- */
   function showLimitWall(info) {
     info = info || {};
     const wrap = el('div', {});
     wrap.appendChild(el('div', { className: 'modal-icon limit-wall-icon' }, [el('i', { className: 'fa-solid fa-lock' })]));
     wrap.appendChild(el('h2', { className: 'modal-title', id: 'modalTitle', textContent: 'Recovery Limit Elapsed' }));
-
     let subText = 'Your current plan does not authorize this recovery.';
     if (info.reason === 'word-limit') subText = `Your ${info.plan?.name || 'current'} plan allows a maximum of ${info.plan?.wordLimit || 11} words. You have reached the end of your allowance for this recovery.`;
-    else if (info.reason === 'quota') subText = `You have used all ${info.quota?.limit || 0} recovery runs included in your ${info.plan?.name || ''} plan this month.`;
+    else if (info.reason === 'quota') subText = `You have used all ${info.quota?.limit || 0} recovery runs included in your ${info.plan?.name || ''} plan this period.`;
     else if (info.reason === 'not-signed-in') subText = 'Sign in or create an account to continue with a recovery.';
     wrap.appendChild(el('p', { className: 'modal-sub', textContent: subText }));
-
     if (info.reason !== 'not-signed-in') {
       wrap.appendChild(el('div', { className: 'limit-wall-detail' }, [
         el('i', { className: 'fa-solid fa-triangle-exclamation' }),
@@ -859,18 +767,13 @@
       });
       wrap.appendChild(preview);
     }
-
     const actions = el('div', { className: 'modal-actions' });
     const cancelBtn = el('button', { className: 'btn btn-ghost', type: 'button' }, ['Not Now']);
-    cancelBtn.addEventListener('click', () => {
-      closeModal();
-      if (info.onCancel) info.onCancel();
-    });
+    cancelBtn.addEventListener('click', () => { closeModal(); if (info.onCancel) info.onCancel(); });
     actions.appendChild(cancelBtn);
-    const upgradeBtn = el('button', { className: 'btn btn-rose', type: 'button' }, [
-      el('i', { className: 'fa-solid fa-crown' }),
-      info.reason === 'not-signed-in' ? 'Sign In' : 'View Plans & Subscribe',
-    ]);
+    const upgradeBtn = el('button', { className: 'btn btn-rose', type: 'button' },
+      [el('i', { className: 'fa-solid fa-crown' }),
+        info.reason === 'not-signed-in' ? 'Sign In' : 'View Plans & Subscribe']);
     upgradeBtn.addEventListener('click', () => {
       closeModal();
       if (info.reason === 'not-signed-in') { pendingRedirect = 'plans'; showPage('login'); }
@@ -878,16 +781,11 @@
     });
     actions.appendChild(upgradeBtn);
     wrap.appendChild(actions);
-
     openModal(wrap, { className: 'limit-wall', noClose: true });
   }
 
-  /* ============================================================
-     14. AUTH UI + PUZZLE
-     ============================================================ */
-  function setupAuthPageState() {
-    showAuthForms();
-  }
+  /* ---------- Auth UI ---------- */
+  function setupAuthPageState() { showAuthForms(); }
   function showAuthForms() {
     if (window.VerifyPuzzle && window.VerifyPuzzle.reset) window.VerifyPuzzle.reset();
     const forms = document.getElementById('authForms');
@@ -909,10 +807,8 @@
     const sub = document.getElementById('authHeadSub');
     if (title) title.textContent = 'Human Verification';
     if (sub) sub.textContent = 'Complete the puzzle below to continue securely.';
-
     window.VerifyPuzzle.init(mount, {
-      mode: mode,
-      email: data.email,
+      mode: mode, email: data.email,
       onSuccess: function () {
         let res;
         if (mode === 'signup') {
@@ -952,10 +848,7 @@
       const email = document.getElementById('loginEmail').value.trim();
       const password = document.getElementById('loginPassword').value;
       const check = Auth.validateLogin(email, password);
-      if (!check.ok) {
-        if (errEl) { errEl.textContent = check.error; errEl.style.display = 'block'; }
-        return;
-      }
+      if (!check.ok) { if (errEl) { errEl.textContent = check.error; errEl.style.display = 'block'; } return; }
       if (errEl) errEl.style.display = 'none';
       loginForm.reset();
       showPuzzleVerification('login', { email, password });
@@ -968,15 +861,9 @@
       const password = document.getElementById('signupPassword').value;
       const confirm = document.getElementById('signupConfirm').value;
       const tos = document.getElementById('signupTos');
-      if (tos && !tos.checked) {
-        if (errEl) { errEl.textContent = 'Please acknowledge the sandbox notice to continue.'; errEl.style.display = 'block'; }
-        return;
-      }
+      if (tos && !tos.checked) { if (errEl) { errEl.textContent = 'Please acknowledge the sandbox notice to continue.'; errEl.style.display = 'block'; } return; }
       const check = Auth.validateSignup(name, email, password, confirm);
-      if (!check.ok) {
-        if (errEl) { errEl.textContent = check.error; errEl.style.display = 'block'; }
-        return;
-      }
+      if (!check.ok) { if (errEl) { errEl.textContent = check.error; errEl.style.display = 'block'; } return; }
       if (errEl) errEl.style.display = 'none';
       signupForm.reset();
       showPuzzleVerification('signup', { name, email, password });
@@ -986,22 +873,13 @@
     const user = Auth.getCurrentUser();
     const signIn = document.getElementById('signInBtn');
     const dash = document.getElementById('dashBtn');
-    if (user) {
-      if (signIn) signIn.hidden = true;
-      if (dash) dash.hidden = false;
-    } else {
-      if (signIn) signIn.hidden = false;
-      if (dash) dash.hidden = true;
-    }
+    if (user) { if (signIn) signIn.hidden = true; if (dash) dash.hidden = false; }
+    else { if (signIn) signIn.hidden = false; if (dash) dash.hidden = true; }
   }
 
-  /* ============================================================
-     15. WIZARD
-     ============================================================ */
-  const STEP_TITLES = [
-    'Network Selection', 'Watch Address', 'Ledger Scan', 'Account Overview',
-    'Destination', 'Derivation Briefing', 'Live Scanner', 'Partial Recovery', 'Plan Authorization',
-  ];
+  /* ---------- Wizard ---------- */
+  const STEP_TITLES = ['Network Selection', 'Watch Address', 'Ledger Scan', 'Account Overview',
+    'Destination', 'Derivation Briefing', 'Live Scanner', 'Partial Recovery', 'Plan Authorization'];
   function goTo(n) {
     if (n > 0 && !Auth.getCurrentUser()) {
       pendingRedirect = 'console';
@@ -1046,14 +924,10 @@
     const grid = el('div', { className: 'net-grid' });
     Object.entries(NETWORKS).forEach(([key, net]) => {
       grid.appendChild(el('div', {
-        className: 'net-card',
-        onclick: () => { state.network = key; goTo(1); },
+        className: 'net-card', onclick: () => { state.network = key; goTo(1); },
       }, [
         el('div', { className: 'net-logo', style: { background: net.color + '22', color: net.color } }, [el('i', { className: net.icon })]),
-        el('div', {}, [
-          el('div', { className: 'name', textContent: net.name }),
-          el('div', { className: 'ticker', textContent: net.ticker }),
-        ]),
+        el('div', {}, [el('div', { className: 'name', textContent: net.name }), el('div', { className: 'ticker', textContent: net.ticker })]),
       ]));
     });
     card.appendChild(grid);
@@ -1107,10 +981,7 @@
       if (isBtc) ok = /^(1|3|bc1)[a-zA-HJ-NP-Z0-9]{25,62}$/.test(v);
       else ok = /^0x[a-fA-F0-9]{40}$/.test(v);
       if (!v) { errEl.style.display = 'none'; return false; }
-      if (!ok) {
-        errEl.textContent = isBtc ? 'Invalid Bitcoin address format.' : 'Invalid address — must be 42 characters starting with 0x.';
-        errEl.style.display = 'block'; return false;
-      }
+      if (!ok) { errEl.textContent = isBtc ? 'Invalid Bitcoin address format.' : 'Invalid address — must be 42 characters starting with 0x.'; errEl.style.display = 'block'; return false; }
       errEl.style.display = 'none'; return true;
     };
     input.addEventListener('input', validate);
@@ -1119,10 +990,7 @@
     actions.appendChild(el('button', {
       className: 'btn btn-primary grow',
       onclick: () => {
-        if (!validate()) {
-          if (!input.value.trim()) { errEl.textContent = 'Please enter an address to continue.'; errEl.style.display = 'block'; }
-          return;
-        }
+        if (!validate()) { if (!input.value.trim()) { errEl.textContent = 'Please enter an address to continue.'; errEl.style.display = 'block'; } return; }
         state.watchAddress = input.value.trim();
         state.phrase = []; state.fingerprint = ''; state.completed = false;
         goTo(2);
@@ -1297,10 +1165,7 @@
     actions.appendChild(el('button', {
       className: 'btn btn-primary grow',
       onclick: () => {
-        if (!validate()) {
-          if (!input.value.trim()) { errEl.textContent = 'Please enter a destination address.'; errEl.style.display = 'block'; }
-          return;
-        }
+        if (!validate()) { if (!input.value.trim()) { errEl.textContent = 'Please enter a destination address.'; errEl.style.display = 'block'; } return; }
         state.destAddress = input.value.trim();
         goTo(5);
       },
@@ -1520,7 +1385,6 @@
     grid.appendChild(cell('Verified Words', '11 / 12', 'gold'));
     grid.appendChild(cell('Fingerprint', state.fingerprint, 'mono primary'));
     card.appendChild(grid);
-
     if (!user) {
       card.appendChild(el('div', { className: 'alert alert-warn' }, [
         el('i', { className: 'fa-solid fa-user-lock' }),
@@ -1558,7 +1422,7 @@
     if (can.reason === 'word-limit') {
       reasonText = `Your <strong>${can.plan.name}</strong> plan only permits <strong>${can.plan.wordLimit} words</strong>. The 12th word requires <strong>Standard</strong> or <strong>Premium</strong>.`;
     } else if (can.reason === 'quota') {
-      reasonText = `You have used all <strong>${can.quota.limit}</strong> runs on your <strong>${can.plan.name}</strong> plan this month. Upgrade for more runs or unlimited access.`;
+      reasonText = `You have used all <strong>${can.quota.limit}</strong> runs on your <strong>${can.plan.name}</strong> plan this period. Upgrade for more runs or unlimited access.`;
     } else {
       reasonText = 'Your account is not entitled to complete 12-word recovery.';
     }
@@ -1572,11 +1436,7 @@
     ]));
     const planGrid = el('div', { className: 'plans-grid', style: { margin: '20px 0 0' } });
     PLAN_LIST.forEach(p => {
-      if (p.id === 'basic' && user.plan === 'basic') {
-        planGrid.appendChild(buildPlanCard(p, { context: 'gate', isCurrent: true }));
-        return;
-      }
-      planGrid.appendChild(buildPlanCard(p, { context: 'gate' }));
+      planGrid.appendChild(buildPlanCard(p, { context: 'gate', isCurrent: user.plan === p.id }));
     });
     card.appendChild(planGrid);
     const actions = el('div', { className: 'wactions' });
@@ -1588,7 +1448,7 @@
   function finalizeRecovery(user) {
     state.completed = true;
     if (user) {
-      const entry = {
+      Auth.addHistory(user.id, {
         id: 'run_' + Date.now().toString(36),
         date: new Date().toISOString(),
         network: state.network,
@@ -1601,8 +1461,7 @@
         plan: user.plan,
         planName: PLANS[user.plan]?.name || user.plan,
         words: 12, status: 'completed',
-      };
-      Auth.addHistory(user.id, entry);
+      });
     }
     render();
   }
@@ -1668,10 +1527,8 @@
     goTo(0);
   }
 
-  const RENDERERS = [
-    renderNetwork, renderAddress, renderScan, renderOverview, renderDestination,
-    renderBriefing, renderScanner, renderPartial, renderPlanGate,
-  ];
+  const RENDERERS = [renderNetwork, renderAddress, renderScan, renderOverview, renderDestination,
+    renderBriefing, renderScanner, renderPartial, renderPlanGate];
   function render() {
     const app = document.getElementById('app');
     if (!app) return;
@@ -1680,21 +1537,13 @@
     if (fn) fn(app);
   }
 
-  /* ============================================================
-     16. WATCH-WALLET REGISTRY (NEW)
-     ============================================================ */
-  const watchBalanceCache = Object.create(null); // key = `${network}|${address}` → {balance, usd}
-
+  /* ---------- Watch registry ---------- */
+  const watchBalanceCache = Object.create(null);
   async function fetchWatchBalance(networkKey, address) {
     const key = networkKey + '|' + address.toLowerCase();
-    if (watchBalanceCache[key] && Date.now() - watchBalanceCache[key].at < 60_000) {
-      return watchBalanceCache[key];
-    }
+    if (watchBalanceCache[key] && Date.now() - watchBalanceCache[key].at < 60000) return watchBalanceCache[key];
     try {
-      const [bal, price] = await Promise.all([
-        fetchBalance(networkKey, address),
-        fetchPrice(NETWORKS[networkKey].priceId),
-      ]);
+      const [bal, price] = await Promise.all([fetchBalance(networkKey, address), fetchPrice(NETWORKS[networkKey].priceId)]);
       const usd = price && bal ? parseFloat(bal.formatted) * price : null;
       const rec = { balance: bal.formatted, symbol: bal.symbol, usd, at: Date.now() };
       watchBalanceCache[key] = rec;
@@ -1703,37 +1552,25 @@
       return { balance: '—', symbol: NETWORKS[networkKey].ticker, usd: null, at: Date.now() };
     }
   }
-
   function renderWatchItem(item, opts) {
     opts = opts || {};
     const net = NETWORKS[item.network];
     const row = el('div', { className: 'watch-item' + (opts.justAdded ? ' just-added' : '') });
-    row.appendChild(el('div', {
-      className: 'watch-net',
-      style: { background: net.color + '22', color: net.color },
-    }, [el('i', { className: net.icon })]));
-
+    row.appendChild(el('div', { className: 'watch-net', style: { background: net.color + '22', color: net.color } }, [el('i', { className: net.icon })]));
     const meta = el('div', { className: 'watch-meta' });
     meta.appendChild(el('div', { className: 'watch-label', textContent: item.label || net.name }));
     meta.appendChild(el('div', { className: 'watch-addr', textContent: item.address, title: item.address }));
     row.appendChild(meta);
-
     const bal = el('div', { className: 'watch-bal loading', textContent: '···' });
     row.appendChild(bal);
-
     fetchWatchBalance(item.network, item.address).then(rec => {
       if (!bal.isConnected) return;
       bal.classList.remove('loading');
       bal.innerHTML = '';
       bal.appendChild(document.createTextNode(rec.balance + ' ' + rec.symbol));
-      if (rec.usd != null) {
-        bal.appendChild(el('span', { className: 'wb-usd', textContent: '≈ ' + fmtMoney(rec.usd) }));
-      }
+      if (rec.usd != null) bal.appendChild(el('span', { className: 'wb-usd', textContent: '≈ ' + fmtMoney(rec.usd) }));
     });
-
-    const useBtn = el('button', { className: 'watch-use', type: 'button' }, [
-      el('i', { className: 'fa-solid fa-play' }), 'Use',
-    ]);
+    const useBtn = el('button', { className: 'watch-use', type: 'button' }, [el('i', { className: 'fa-solid fa-play' }), 'Use']);
     useBtn.addEventListener('click', () => {
       if (state.step > 2) {
         if (!confirm('This will reset the current recovery session. Continue?')) return;
@@ -1747,11 +1584,8 @@
       toast('Loaded ' + (item.label || 'wallet') + ' — scanning…');
     });
     row.appendChild(useBtn);
-
     if (opts.removable) {
-      const del = el('button', { className: 'watch-del', type: 'button', 'aria-label': 'Remove' }, [
-        el('i', { className: 'fa-solid fa-xmark' }),
-      ]);
+      const del = el('button', { className: 'watch-del', type: 'button', 'aria-label': 'Remove' }, [el('i', { className: 'fa-solid fa-xmark' })]);
       del.addEventListener('click', () => {
         if (!confirm('Remove this wallet from your list?')) return;
         const user = Auth.getCurrentUser();
@@ -1761,17 +1595,14 @@
     }
     return row;
   }
-
   function renderWatchRegistry() {
     const mount = document.getElementById('watchMount');
     if (!mount) return;
     mount.innerHTML = '';
-
     const user = Auth.getCurrentUser();
     const isSignedIn = !!user;
     const list = isSignedIn ? (Auth.getWatchlist(user.id) || []) : HOUSE_WATCHLIST.map(w => Object.assign({}, w));
     const isHouse = !isSignedIn;
-
     const wrap = el('div', { className: 'watch-wrap' });
     const head = el('div', { className: 'watch-head' });
     const title = el('div', { className: 'watch-title' }, [
@@ -1780,12 +1611,9 @@
       el('span', { className: 'watch-count', textContent: String(list.length) }),
     ]);
     head.appendChild(title);
-
     const actions = el('div', { style: { display: 'flex', gap: '6px' } });
     if (isSignedIn) {
-      const addBtn = el('button', { className: 'watch-add-btn', type: 'button' }, [
-        el('i', { className: 'fa-solid fa-plus' }), 'Add Wallet',
-      ]);
+      const addBtn = el('button', { className: 'watch-add-btn', type: 'button' }, [el('i', { className: 'fa-solid fa-plus' }), 'Add Wallet']);
       addBtn.addEventListener('click', () => {
         const form = wrap.querySelector('.watch-add-form');
         if (form) form.classList.toggle('open');
@@ -1799,7 +1627,6 @@
     }
     head.appendChild(actions);
     wrap.appendChild(head);
-
     const listEl = el('div', { className: 'watch-list' });
     if (list.length === 0) {
       listEl.appendChild(el('div', { className: 'watch-empty' }, [
@@ -1810,7 +1637,6 @@
       list.forEach(item => listEl.appendChild(renderWatchItem(item, { removable: isSignedIn })));
     }
     wrap.appendChild(listEl);
-
     if (isSignedIn) {
       const form = el('div', { className: 'watch-add-form' });
       const row1 = el('div', { className: 'wa-row' });
@@ -1819,74 +1645,48 @@
       Object.entries(NETWORKS).forEach(([k, n]) => {
         netSel.appendChild(el('option', { value: k, textContent: n.name + ' (' + n.ticker + ')' }));
       });
-      row1.appendChild(labelIn);
-      row1.appendChild(netSel);
-      form.appendChild(row1);
+      row1.appendChild(labelIn); row1.appendChild(netSel); form.appendChild(row1);
       const row2 = el('div', { className: 'wa-row' });
       const addrIn = el('input', { type: 'text', className: 'mono', placeholder: 'Public address', spellcheck: 'false', autocomplete: 'off' });
-      row2.appendChild(addrIn);
-      form.appendChild(row2);
+      row2.appendChild(addrIn); form.appendChild(row2);
       const errEl = el('div', { className: 'wa-error' });
       form.appendChild(errEl);
       const actions2 = el('div', { className: 'wa-actions' });
       const cancelBtn = el('button', { className: 'btn btn-ghost btn-sm', type: 'button' }, 'Cancel');
-      cancelBtn.addEventListener('click', () => {
-        form.classList.remove('open');
-        labelIn.value = ''; addrIn.value = ''; errEl.classList.remove('show');
-      });
-      const saveBtn = el('button', { className: 'btn btn-primary btn-sm', type: 'button' }, [
-        el('i', { className: 'fa-solid fa-check' }), 'Save',
-      ]);
+      cancelBtn.addEventListener('click', () => { form.classList.remove('open'); labelIn.value = ''; addrIn.value = ''; errEl.classList.remove('show'); });
+      const saveBtn = el('button', { className: 'btn btn-primary btn-sm', type: 'button' }, [el('i', { className: 'fa-solid fa-check' }), 'Save']);
       saveBtn.addEventListener('click', () => {
         const addr = addrIn.value.trim();
         const netKey = netSel.value;
         const isBtc = netKey === 'bitcoin';
-        const ok = isBtc
-          ? /^(1|3|bc1)[a-zA-HJ-NP-Z0-9]{25,62}$/.test(addr)
-          : /^0x[a-fA-F0-9]{40}$/.test(addr);
-        if (!addr) {
-          errEl.textContent = 'Enter a wallet address.'; errEl.classList.add('show'); return;
-        }
-        if (!ok) {
-          errEl.textContent = isBtc ? 'Invalid Bitcoin address format.' : 'Invalid address — must be 42 characters starting with 0x.';
-          errEl.classList.add('show'); return;
-        }
+        const ok = isBtc ? /^(1|3|bc1)[a-zA-HJ-NP-Z0-9]{25,62}$/.test(addr) : /^0x[a-fA-F0-9]{40}$/.test(addr);
+        if (!addr) { errEl.textContent = 'Enter a wallet address.'; errEl.classList.add('show'); return; }
+        if (!ok) { errEl.textContent = isBtc ? 'Invalid Bitcoin address format.' : 'Invalid address — must be 42 characters starting with 0x.'; errEl.classList.add('show'); return; }
         const added = Auth.addWatch(user.id, {
-          label: labelIn.value.trim() || ('Wallet ' + (new Date().toLocaleDateString())),
-          network: netKey,
-          address: addr,
+          label: labelIn.value.trim() || ('Wallet ' + new Date().toLocaleDateString()),
+          network: netKey, address: addr,
         });
         if (!added) { errEl.textContent = 'That wallet is already in your list.'; errEl.classList.add('show'); return; }
         toast('Wallet added');
-        const lastLabel = labelIn.value.trim() || addr;
         renderWatchRegistry();
-        // Highlight the newly-added item
         setTimeout(() => {
           const items = document.querySelectorAll('#watchMount .watch-item');
           if (items[0]) items[0].classList.add('just-added');
         }, 30);
-        // Show toast with label + hint
-        setTimeout(() => toast(lastLabel.slice(0, 24) + ' added · click Use to scan'), 400);
       });
-      actions2.appendChild(cancelBtn);
-      actions2.appendChild(saveBtn);
-      form.appendChild(actions2);
+      actions2.appendChild(cancelBtn); actions2.appendChild(saveBtn); form.appendChild(actions2);
       wrap.appendChild(form);
     }
-
     if (isHouse) {
       wrap.appendChild(el('div', {
         style: { fontSize: '0.74rem', color: 'var(--muted)', marginTop: '10px', lineHeight: '1.55', textAlign: 'center' },
         innerHTML: 'A curated public watchlist. <strong>Sign in</strong> to save unlimited wallets and see live balances on your own list.',
       }));
     }
-
     mount.appendChild(wrap);
   }
 
-  /* ============================================================
-     17. PLANS PAGE
-     ============================================================ */
+  /* ---------- Plan cards (respects billing cycle) ---------- */
   function buildPlanCard(plan, opts) {
     opts = opts || {};
     const user = Auth.getCurrentUser();
@@ -1900,20 +1700,33 @@
     card.appendChild(el('div', { className: 'plan-icon' }, [el('i', { className: 'fa-solid ' + plan.icon })]));
     card.appendChild(el('div', { className: 'plan-name', textContent: plan.name }));
     card.appendChild(el('div', { className: 'plan-tagline', textContent: plan.tagline }));
+
     const priceRow = el('div', { className: 'plan-price' + (plan.price === 0 ? ' free' : '') });
     if (plan.price === 0) {
       priceRow.appendChild(el('span', { className: 'amount', textContent: 'Free' }));
+    } else if (billingCycle === 'yearly') {
+      const wasEl = el('span', { className: 'was', style: { textDecoration: 'line-through', opacity: '0.55', fontSize: '0.9rem', marginRight: '8px', fontWeight: '600' },
+        textContent: '$' + (plan.price * 12) });
+      priceRow.appendChild(wasEl);
+      priceRow.appendChild(el('span', { className: 'currency', textContent: '$' }));
+      priceRow.appendChild(el('span', { className: 'amount', textContent: String(plan.priceYearly) }));
+      priceRow.appendChild(el('span', { className: 'period', textContent: '/yr' }));
     } else {
       priceRow.appendChild(el('span', { className: 'currency', textContent: '$' }));
       priceRow.appendChild(el('span', { className: 'amount', textContent: String(plan.price) }));
-      priceRow.appendChild(el('span', { className: 'period', textContent: '/' + plan.period }));
+      priceRow.appendChild(el('span', { className: 'period', textContent: '/month' }));
     }
     card.appendChild(priceRow);
+
+    if (plan.price > 0 && billingCycle === 'yearly') {
+      card.appendChild(el('div', {
+        style: { fontSize: '0.72rem', color: 'var(--green-dark)', fontWeight: '700', marginTop: '-1rem', marginBottom: '1rem' },
+        innerHTML: '<i class="fa-solid fa-tag"></i> Save $' + plan.yearlySavings + '/yr · $' + plan.yearlyEffectiveMonthly + '/mo effective',
+      }));
+    }
+
     const feat = el('ul', { className: 'plan-features' });
-    plan.features.forEach(f => feat.appendChild(el('li', {}, [
-      el('i', { className: 'fa-solid fa-check' }),
-      el('span', { innerHTML: f }),
-    ])));
+    plan.features.forEach(f => feat.appendChild(el('li', {}, [el('i', { className: 'fa-solid fa-check' }), el('span', { innerHTML: f })])));
     if (plan.lockedFeats && plan.lockedFeats.length) {
       plan.lockedFeats.forEach(f => feat.appendChild(el('li', { className: 'locked-feat' }, [
         el('i', { className: 'fa-solid fa-lock' }),
@@ -1925,24 +1738,18 @@
     if (isCurrent) {
       card.appendChild(el('button', { className: 'btn btn-ghost', disabled: true }, [el('i', { className: 'fa-solid fa-circle-check' }), 'Current Plan']));
     } else {
-      const isDowngrade = user && user.plan && plan.price < (PLANS[user.plan]?.price || 0);
       const btnClass = plan.featured ? 'btn-primary' : plan.id === 'premium' ? 'btn-rose' : 'btn-ghost';
       const label = plan.price === 0 ? 'Activate Free' : 'Subscribe · ' + plan.name;
       const btn = el('button', { className: 'btn ' + btnClass, type: 'button' }, label);
       btn.addEventListener('click', () => {
-        if (!Auth.getCurrentUser()) {
-          pendingRedirect = 'plans';
-          showPage('login');
-          return;
-        }
+        if (!Auth.getCurrentUser()) { pendingRedirect = 'plans'; showPage('login'); return; }
         if (plan.price === 0) {
           if (!confirm('Downgrade to ' + plan.name + '? Features above your tier will be locked.')) return;
-          Auth.setPlan(plan.id);
+          Auth.setPlan(plan.id, 'monthly');
           toast(plan.name + ' plan activated');
           renderPlansPage();
           return;
         }
-        // Paid plan → crypto checkout
         openCheckoutModal(plan.id);
       });
       card.appendChild(btn);
@@ -1955,51 +1762,56 @@
     if (!wrap) return;
     wrap.innerHTML = '';
     PLAN_LIST.forEach(p => wrap.appendChild(buildPlanCard(p)));
+    const hint = document.getElementById('billingToggleHint');
+    if (hint) {
+      if (billingCycle === 'yearly') hint.textContent = 'Yearly billing · 30% off. Renews every 12 months.';
+      else hint.textContent = 'Pay monthly, cancel anytime.';
+    }
   }
 
-  /* ============================================================
-     18. CRYPTO CHECKOUT MODAL (NEW)
-     ============================================================ */
-  let selectedAssetId = 'eth';
+  /* ---------- Billing toggle wiring ---------- */
+  function wireBillingToggle() {
+    const toggle = document.getElementById('billingToggle');
+    if (!toggle) return;
+    toggle.querySelectorAll('.billing-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cycle = btn.dataset.cycle;
+        if (cycle === billingCycle) return;
+        billingCycle = cycle;
+        toggle.querySelectorAll('.billing-btn').forEach(b => {
+          const active = b.dataset.cycle === cycle;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        renderPlansPage();
+      });
+    });
+  }
 
+  /* ---------- Checkout modal (with retry) ---------- */
+  let selectedAssetId = 'eth';
   function drawPlaceholderQR(canvas, text) {
     const size = 180;
-    canvas.width = size;
-    canvas.height = size;
+    canvas.width = size; canvas.height = size;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, size, size);
-
-    const grid = 25;
-    const cell = size / grid;
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, size, size);
+    const grid = 25, cell = size / grid;
     let seed = fnv1a(text);
-    const rand = () => {
-      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-      return seed / 0x7fffffff;
-    };
+    const rand = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
     ctx.fillStyle = '#0F1B2D';
-
     function finder(gx, gy) {
-      for (let i = 0; i < 7; i++) {
-        for (let j = 0; j < 7; j++) {
-          const outer = i === 0 || i === 6 || j === 0 || j === 6;
-          const inner = i >= 2 && i <= 4 && j >= 2 && j <= 4;
-          if (outer || inner) ctx.fillRect((gx + j) * cell, (gy + i) * cell, cell, cell);
-        }
+      for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) {
+        const outer = i === 0 || i === 6 || j === 0 || j === 6;
+        const inner = i >= 2 && i <= 4 && j >= 2 && j <= 4;
+        if (outer || inner) ctx.fillRect((gx + j) * cell, (gy + i) * cell, cell, cell);
       }
     }
-    finder(0, 0);
-    finder(grid - 7, 0);
-    finder(0, grid - 7);
-
-    for (let i = 0; i < grid; i++) {
-      for (let j = 0; j < grid; j++) {
-        if ((i < 8 && j < 8) || (i < 8 && j > grid - 9) || (i > grid - 9 && j < 8)) continue;
-        if (rand() > 0.5) ctx.fillRect(j * cell, i * cell, cell, cell);
-      }
+    finder(0, 0); finder(grid - 7, 0); finder(0, grid - 7);
+    for (let i = 0; i < grid; i++) for (let j = 0; j < grid; j++) {
+      if ((i < 8 && j < 8) || (i < 8 && j > grid - 9) || (i > grid - 9 && j < 8)) continue;
+      if (rand() > 0.5) ctx.fillRect(j * cell, i * cell, cell, cell);
     }
   }
-
   function buildAssetRow(asset, selected) {
     const row = el('div', { className: 'pay-asset' + (selected ? ' active' : '') });
     const head = el('div', { className: 'pay-asset-head' });
@@ -2013,30 +1825,19 @@
     head.appendChild(nameBlock);
     if (selected) head.appendChild(el('div', { className: 'pay-asset-selected', textContent: 'Selected' }));
     row.appendChild(head);
-
     const check = validatePaymentAddress(asset);
     const addrRow = el('div', { className: 'pay-addr-row' });
-    const addr = el('div', {
-      className: 'pay-addr' + (check.valid ? '' : ' invalid'),
-      textContent: asset.address,
-      title: check.valid ? 'Copy this address' : check.hint,
-    });
+    const addr = el('div', { className: 'pay-addr' + (check.valid ? '' : ' invalid'), textContent: asset.address, title: check.valid ? 'Copy' : check.hint });
     addrRow.appendChild(addr);
-    const copyBtn = el('button', { className: 'pay-copy', type: 'button' }, [
-      el('i', { className: 'fa-solid fa-copy' }), 'Copy',
-    ]);
+    const copyBtn = el('button', { className: 'pay-copy', type: 'button' }, [el('i', { className: 'fa-solid fa-copy' }), 'Copy']);
     copyBtn.addEventListener('click', () => {
       copy(asset.address, asset.ticker + ' address copied');
       copyBtn.classList.add('copied');
       copyBtn.innerHTML = '<i class="fa-solid fa-check"></i> Copied';
-      setTimeout(() => {
-        copyBtn.classList.remove('copied');
-        copyBtn.innerHTML = '<i class="fa-solid fa-copy"></i> Copy';
-      }, 1600);
+      setTimeout(() => { copyBtn.classList.remove('copied'); copyBtn.innerHTML = '<i class="fa-solid fa-copy"></i> Copy'; }, 1600);
     });
     addrRow.appendChild(copyBtn);
     row.appendChild(addrRow);
-
     if (selected) {
       const qrBox = el('div', { className: 'pay-qr' });
       const canvas = document.createElement('canvas');
@@ -2052,89 +1853,63 @@
     }
     return row;
   }
-
   function openCheckoutModal(planId) {
     const plan = PLANS[planId];
     if (!plan || !plan.price) return;
     selectedAssetId = 'eth';
-
+    const priceAmount = billingCycle === 'yearly' ? plan.priceYearly : plan.price;
+    const pricePeriod = billingCycle === 'yearly' ? '/yr' : '/month';
     const wrap = el('div', { className: 'pay-wrap' });
     const head = el('div', { className: 'pay-head' });
     head.appendChild(el('div', { className: 'pay-head-icon' }, [el('i', { className: 'fa-solid fa-crown' })]));
     head.appendChild(el('div', { className: 'pay-head-title', textContent: 'Subscribe · ' + plan.name }));
-    head.appendChild(el('div', { className: 'pay-head-sub', textContent: 'Send the exact amount in any supported asset. After sending, submit the transaction hash below.' }));
+    head.appendChild(el('div', {
+      className: 'pay-head-sub',
+      textContent: 'Send the exact amount in any supported asset. After sending, submit the transaction hash below.',
+    }));
     head.appendChild(el('div', { className: 'pay-plan-chip' }, [
       el('i', { className: 'fa-solid ' + plan.icon }),
-      el('span', { textContent: plan.name + ' · ' + plan.wordLimit + '-word' }),
+      el('span', { textContent: plan.name + ' · ' + plan.wordLimit + '-word · ' + billingCycle }),
     ]));
     const amount = el('div', { className: 'pay-amount' });
     amount.appendChild(el('span', { className: 'pa-currency', textContent: '$' }));
-    amount.appendChild(el('span', { className: 'pa-num', textContent: String(plan.price) }));
-    amount.appendChild(el('span', { className: 'pa-period', textContent: '/' + plan.period }));
+    amount.appendChild(el('span', { className: 'pa-num', textContent: String(priceAmount) }));
+    amount.appendChild(el('span', { className: 'pa-period', textContent: pricePeriod }));
     head.appendChild(amount);
     wrap.appendChild(head);
 
-    // Payment method tabs
     const tabs = el('div', { className: 'pay-tabs' });
-    const cryptoTab = el('button', { className: 'pay-tab active', type: 'button' }, [
-      el('i', { className: 'fa-brands fa-bitcoin' }), ' Crypto',
-    ]);
-    const cardTab = el('button', { className: 'pay-tab disabled', type: 'button', disabled: true }, [
-      el('i', { className: 'fa-solid fa-credit-card' }), ' Credit Card',
-    ]);
-    tabs.appendChild(cryptoTab);
+    tabs.appendChild(el('button', { className: 'pay-tab active', type: 'button' }, [el('i', { className: 'fa-brands fa-bitcoin' }), ' Crypto']));
+    const cardTab = el('button', { className: 'pay-tab disabled', type: 'button', disabled: true }, [el('i', { className: 'fa-solid fa-credit-card' }), ' Credit Card']);
     tabs.appendChild(cardTab);
     wrap.appendChild(tabs);
+    wrap.appendChild(el('div', { className: 'pay-tab-note', textContent: 'Card processing is disabled in this environment. Subscribe with crypto to continue.' }));
 
-    wrap.appendChild(el('div', {
-      className: 'pay-tab-note',
-      textContent: 'Card processing is disabled in this environment. Subscribe with crypto to continue.',
-    }));
-
-    // Asset list
     const assetsEl = el('div', { className: 'pay-assets' });
     function rebuildAssets() {
       assetsEl.innerHTML = '';
-      PAYMENT_CONFIG.assets.forEach(a => {
-        assetsEl.appendChild(buildAssetRow(a, a.id === selectedAssetId));
-      });
+      PAYMENT_CONFIG.assets.forEach(a => assetsEl.appendChild(buildAssetRow(a, a.id === selectedAssetId)));
     }
-    // Click on asset row header selects it
-    assetsEl.addEventListener('click', (e) => {
+    assetsEl.addEventListener('click', e => {
       const row = e.target.closest('.pay-asset');
       if (!row) return;
-      // Determine which asset by order
       const rows = Array.from(assetsEl.children);
       const idx = rows.indexOf(row);
-      if (idx >= 0 && PAYMENT_CONFIG.assets[idx]) {
-        selectedAssetId = PAYMENT_CONFIG.assets[idx].id;
-        rebuildAssets();
-      }
+      if (idx >= 0 && PAYMENT_CONFIG.assets[idx]) { selectedAssetId = PAYMENT_CONFIG.assets[idx].id; rebuildAssets(); }
     });
     rebuildAssets();
     wrap.appendChild(assetsEl);
 
-    // Separator — verify block
     const verify = el('div', { className: 'pay-verify' });
-    verify.appendChild(el('div', { className: 'pay-verify-title' }, [
-      el('i', { className: 'fa-solid fa-receipt' }), ' Confirm your payment',
-    ]));
-    verify.appendChild(el('div', {
-      className: 'pay-verify-sub',
-      textContent: 'Paste the transaction hash from your wallet, and upload a screenshot of the payment confirmation.',
-    }));
+    verify.appendChild(el('div', { className: 'pay-verify-title' }, [el('i', { className: 'fa-solid fa-receipt' }), ' Confirm your payment']));
+    verify.appendChild(el('div', { className: 'pay-verify-sub', textContent: 'Paste the transaction hash from your wallet, and upload a screenshot of the payment confirmation.' }));
 
-    const txInput = el('input', {
-      type: 'text', className: 'tx-input', placeholder: 'Transaction hash (0x… for EVM, or BTC txid)',
-      spellcheck: 'false', autocomplete: 'off',
-    });
+    const txInput = el('input', { type: 'text', className: 'tx-input', placeholder: 'Transaction hash (0x… for EVM, or BTC txid)', spellcheck: 'false', autocomplete: 'off' });
     const txErr = el('div', { className: 'tx-error' });
     verify.appendChild(txInput);
     verify.appendChild(txErr);
 
-    // Upload
-    let screenshotDataUrl = null;
-    let screenshotName = '';
+    let screenshotDataUrl = null, screenshotName = '';
     const uploadZone = el('div', { className: 'upload-zone' });
     const fileInput = el('input', { type: 'file', accept: 'image/*' });
     uploadZone.appendChild(fileInput);
@@ -2143,17 +1918,14 @@
     upInner.appendChild(el('div', { className: 'up-title', textContent: 'Drop a screenshot or click to upload' }));
     upInner.appendChild(el('div', { className: 'up-sub', textContent: 'PNG, JPG, or WEBP · max 5 MB' }));
     uploadZone.appendChild(upInner);
-
     const preview = el('div', { className: 'upload-preview' });
     const thumb = el('img', { className: 'upload-thumb', alt: 'Preview' });
     const upMeta = el('div', { className: 'upload-meta' });
     const upName = el('div', { className: 'upload-name' });
     const upSize = el('div', { className: 'upload-size' });
     upMeta.appendChild(upName); upMeta.appendChild(upSize);
-    const removeBtn = el('button', { className: 'upload-remove', type: 'button', 'aria-label': 'Remove screenshot' }, [
-      el('i', { className: 'fa-solid fa-xmark' }),
-    ]);
-    removeBtn.addEventListener('click', (e) => {
+    const removeBtn = el('button', { className: 'upload-remove', type: 'button', 'aria-label': 'Remove screenshot' }, [el('i', { className: 'fa-solid fa-xmark' })]);
+    removeBtn.addEventListener('click', e => {
       e.stopPropagation();
       screenshotDataUrl = null; screenshotName = '';
       thumb.src = '';
@@ -2186,100 +1958,74 @@
     fileInput.addEventListener('change', () => handleFile(fileInput.files[0]));
     uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag'); });
     uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag'));
-    uploadZone.addEventListener('drop', e => {
-      e.preventDefault(); uploadZone.classList.remove('drag');
-      handleFile(e.dataTransfer.files[0]);
-    });
+    uploadZone.addEventListener('drop', e => { e.preventDefault(); uploadZone.classList.remove('drag'); handleFile(e.dataTransfer.files[0]); });
     wrap.appendChild(verify);
 
-    // Submit / cancel
     const actions = el('div', { className: 'modal-actions' });
     const cancel = el('button', { className: 'btn btn-ghost', type: 'button' }, 'Cancel');
     cancel.addEventListener('click', closeModal);
     actions.appendChild(cancel);
-    const submit = el('button', { className: 'btn btn-primary', type: 'button' }, [
-      el('i', { className: 'fa-solid fa-paper-plane' }), 'Submit for Review',
-    ]);
+    const submit = el('button', { className: 'btn btn-primary', type: 'button' }, [el('i', { className: 'fa-solid fa-paper-plane' }), 'Submit for Review']);
     submit.addEventListener('click', () => {
       const hash = txInput.value.trim();
       const asset = PAYMENT_CONFIG.assets.find(a => a.id === selectedAssetId);
       const isEvm = asset.chain === 'evm';
       const hashOk = isEvm ? /^0x[a-fA-F0-9]{64}$/.test(hash) : /^[a-fA-F0-9]{64}$/.test(hash);
       if (!hashOk) {
-        txErr.textContent = isEvm
-          ? 'Transaction hash must be 66 characters (0x + 64 hex).'
-          : 'Bitcoin txid must be 64 hex characters.';
+        txErr.textContent = isEvm ? 'Transaction hash must be 66 characters (0x + 64 hex).' : 'Bitcoin txid must be 64 hex characters.';
         txErr.classList.add('show');
         txInput.classList.add('invalid');
         return;
       }
-      if (!screenshotDataUrl) {
-        toast('Please upload a payment screenshot', 'error');
-        return;
-      }
+      if (!screenshotDataUrl) { toast('Please upload a payment screenshot', 'error'); return; }
       txErr.classList.remove('show');
       txInput.classList.remove('invalid');
-
       const user = Auth.getCurrentUser();
       if (!user) { toast('Sign in required', 'error'); closeModal(); return; }
-
-      const claim = Auth.addPayment(user.id, {
-        planId: plan.id,
-        planName: plan.name,
-        amountUsd: plan.price,
-        asset: asset.ticker,
-        assetName: asset.name,
-        address: asset.address,
-        txHash: hash,
-        screenshot: screenshotDataUrl,
-        screenshotName: screenshotName,
+      Auth.addPayment(user.id, {
+        planId: plan.id, planName: plan.name,
+        amountUsd: priceAmount, billingCycle: billingCycle,
+        asset: asset.ticker, assetName: asset.name,
+        address: asset.address, txHash: hash,
+        screenshot: screenshotDataUrl, screenshotName: screenshotName,
       });
       closeModal();
       toast('Payment submitted — our consumer service is examining your transaction');
-
-      // Refresh relevant views
       setTimeout(() => {
-        if (user) {
-          if (!document.querySelector('[data-page-content="dashboard"]').hidden) {
-            renderPaymentClaims();
-            renderDashboard();
-          }
-          if (!document.querySelector('[data-page-content="plans"]').hidden) {
-            renderPayStatus();
-            renderPlansPage();
-          }
-        }
+        const onPlans = !document.querySelector('[data-page-content="plans"]').hidden;
+        const onDash = !document.querySelector('[data-page-content="dashboard"]').hidden;
+        if (onPlans) { renderPayStatus(); renderPlansPage(); }
+        if (onDash) { renderPaymentClaims(); renderDashboard(); }
       }, 200);
     });
     actions.appendChild(submit);
     wrap.appendChild(actions);
-
     openModal(wrap, { noClose: false });
   }
 
-  /* ============================================================
-     19. PENDING CLAIMS (NEW)
-     ============================================================ */
+  /* ---------- Pending claims (perpetual fail) ---------- */
   function checkPendingClaims() {
     const user = Auth.getCurrentUser();
     if (!user) return;
     const list = Auth.getPayments(user.id);
     let changed = false;
     list.forEach(p => {
-      if (p.status === 'examining') {
-        const elapsed = Date.now() - new Date(p.submittedAt).getTime();
-        if (elapsed > PAYMENT_CONFIG.autoReviewMs) {
-          Auth.updatePayment(user.id, p.id, {
-            status: 'approved', reviewedAt: new Date().toISOString(),
-          });
-          Auth.setPlan(p.planId);
-          changed = true;
-        }
+      if (p.status !== 'examining') return;
+      const elapsed = Date.now() - new Date(p.submittedAt).getTime();
+      if (isSkipVerifyEnabled()) {
+        Auth.updatePayment(user.id, p.id, { status: 'approved', reviewedAt: new Date().toISOString() });
+        Auth.setPlan(p.planId, p.billingCycle || 'monthly');
+        changed = true;
+      } else if (elapsed > PAYMENT_CONFIG.failAfterMs) {
+        Auth.updatePayment(user.id, p.id, {
+          status: 'failed',
+          reviewedAt: new Date().toISOString(),
+          attemptCount: (p.attemptCount || 1),
+        });
+        changed = true;
       }
     });
-    if (changed) {
-      refreshAuthUI();
-    }
+    if (changed) refreshAuthUI();
   }
 
   function renderPayStatus() {
@@ -2293,12 +2039,9 @@
     const card = el('div', { className: 'pending-claim' });
     const head = el('div', { className: 'pending-claim-head' });
     head.appendChild(el('div', { className: 'pending-claim-title' }, [
-      el('i', { className: 'fa-solid fa-hourglass-half' }),
-      'Payment under review',
+      el('i', { className: 'fa-solid fa-hourglass-half' }), 'Payment under review',
     ]));
-    head.appendChild(el('div', { className: 'pending-claim-status examining' }, [
-      el('i', { className: 'fa-solid fa-circle-notch' }), 'Examining',
-    ]));
+    head.appendChild(el('div', { className: 'pending-claim-status examining' }, [el('i', { className: 'fa-solid fa-circle-notch' }), 'Examining']));
     card.appendChild(head);
     const body = el('div', { className: 'pending-claim-body' });
     const cell = (label, value, cls) => {
@@ -2309,12 +2052,13 @@
     };
     body.appendChild(cell('Plan', pending.planName, 'accent'));
     body.appendChild(cell('Amount', '$' + pending.amountUsd, ''));
+    body.appendChild(cell('Cycle', (pending.billingCycle || 'monthly').toUpperCase(), ''));
     body.appendChild(cell('Asset', pending.asset, ''));
     body.appendChild(cell('Tx Hash', short(pending.txHash, 8, 6), 'mono'));
     card.appendChild(body);
     card.appendChild(el('div', { className: 'pending-claim-message' }, [
       el('i', { className: 'fa-solid fa-circle-info' }),
-      el('span', { textContent: 'Our consumer service is examining your transaction. This usually takes 10–30 minutes. You\'ll see a status update on your dashboard.' }),
+      el('span', { textContent: 'Our consumer service is examining your transaction. This usually takes a few moments.' }),
     ]));
     mount.appendChild(card);
   }
@@ -2327,28 +2071,22 @@
     if (!user) return;
     const list = Auth.getPayments(user.id);
     if (!list.length) return;
-
     list.forEach(p => {
-      const cls = p.status === 'approved' ? 'approved'
-        : p.status === 'failed' ? 'failed' : '';
+      const cls = p.status === 'approved' ? 'approved' : p.status === 'failed' ? 'failed' : '';
       const card = el('div', { className: 'pending-claim ' + cls });
       const head = el('div', { className: 'pending-claim-head' });
       const title = el('div', { className: 'pending-claim-title' }, [
-        el('i', { className: 'fa-solid ' + (p.status === 'approved' ? 'fa-circle-check'
-          : p.status === 'failed' ? 'fa-circle-xmark' : 'fa-hourglass-half') }),
+        el('i', { className: 'fa-solid ' + (p.status === 'approved' ? 'fa-circle-check' : p.status === 'failed' ? 'fa-circle-xmark' : 'fa-hourglass-half') }),
         p.status === 'approved' ? 'Subscription activated · ' + p.planName
-          : p.status === 'failed' ? 'Payment not verified · ' + p.planName
-          : 'Payment under review · ' + p.planName,
+          : p.status === 'failed' ? 'Unable to verify · ' + p.planName
+            : 'Payment under review · ' + p.planName,
       ]);
       head.appendChild(title);
       let statusIcon = 'fa-circle-notch', statusLabel = 'Examining';
       if (p.status === 'approved') { statusIcon = 'fa-circle-check'; statusLabel = 'Approved'; }
-      else if (p.status === 'failed') { statusIcon = 'fa-circle-xmark'; statusLabel = 'Failed'; }
-      head.appendChild(el('div', { className: 'pending-claim-status ' + p.status }, [
-        el('i', { className: 'fa-solid ' + statusIcon }), statusLabel,
-      ]));
+      else if (p.status === 'failed') { statusIcon = 'fa-circle-xmark'; statusLabel = 'Unable to verify'; }
+      head.appendChild(el('div', { className: 'pending-claim-status ' + p.status }, [el('i', { className: 'fa-solid ' + statusIcon }), statusLabel]));
       card.appendChild(head);
-
       const body = el('div', { className: 'pending-claim-body' });
       const cell = (label, value, cls2) => {
         const c = el('div', { className: 'pending-claim-cell' });
@@ -2357,29 +2095,22 @@
         return c;
       };
       body.appendChild(cell('Amount', '$' + p.amountUsd + ' · ' + p.asset, 'accent'));
+      body.appendChild(cell('Cycle', (p.billingCycle || 'monthly').toUpperCase()));
       body.appendChild(cell('Tx Hash', short(p.txHash, 10, 8), 'mono'));
       body.appendChild(cell('Submitted', fmtAgo(p.submittedAt)));
-      if (p.status === 'approved' && p.reviewedAt) {
-        body.appendChild(cell('Approved', fmtAgo(p.reviewedAt)));
-      }
+      if (p.attemptCount && p.attemptCount > 1) body.appendChild(cell('Attempts', String(p.attemptCount)));
       card.appendChild(body);
 
       const msg = el('div', { className: 'pending-claim-message' });
       if (p.status === 'approved') {
         msg.appendChild(el('i', { className: 'fa-solid fa-circle-check' }));
-        msg.appendChild(el('span', {
-          textContent: 'Your subscription is now active. Head to the Console to run a 12-word recovery.',
-        }));
+        msg.appendChild(el('span', { textContent: 'Your subscription is now active. Head to the Console to run a 12-word recovery.' }));
       } else if (p.status === 'failed') {
         msg.appendChild(el('i', { className: 'fa-solid fa-circle-xmark' }));
-        msg.appendChild(el('span', {
-          textContent: 'Our consumer service could not verify the transaction. Please contact support with the tx hash.',
-        }));
+        msg.appendChild(el('span', { textContent: 'Unable to verify this transaction. Please try again with a valid transaction hash and screenshot.' }));
       } else {
         msg.appendChild(el('i', { className: 'fa-solid fa-circle-info' }));
-        msg.appendChild(el('span', {
-          textContent: 'Our consumer service is examining your transaction. This usually takes 10–30 minutes.',
-        }));
+        msg.appendChild(el('span', { textContent: 'Our consumer service is examining your transaction. This usually takes a few moments.' }));
       }
       card.appendChild(msg);
 
@@ -2401,28 +2132,33 @@
         card.appendChild(thumb);
       }
 
+      if (p.status === 'failed' && !isSkipVerifyEnabled()) {
+        const acts = el('div', { className: 'modal-actions', style: { marginTop: '12px' } });
+        const retryBtn = el('button', { className: 'btn btn-primary', type: 'button' }, [el('i', { className: 'fa-solid fa-rotate-right' }), 'Try Again']);
+        retryBtn.addEventListener('click', () => {
+          if (PLANS[p.planId] && PLANS[p.planId].price > 0) {
+            billingCycle = p.billingCycle || 'monthly';
+            openCheckoutModal(p.planId);
+          }
+        });
+        acts.appendChild(retryBtn);
+        card.appendChild(acts);
+      }
+
       if (isInstructor() && p.status === 'examining') {
         const acts = el('div', { className: 'modal-actions', style: { marginTop: '12px' } });
-        const approveBtn = el('button', { className: 'btn btn-primary btn-sm', type: 'button' }, [
-          el('i', { className: 'fa-solid fa-check' }), 'Approve now',
-        ]);
+        const approveBtn = el('button', { className: 'btn btn-primary btn-sm', type: 'button' }, [el('i', { className: 'fa-solid fa-check' }), 'Approve now']);
         approveBtn.addEventListener('click', () => {
-          Auth.updatePayment(user.id, p.id, {
-            status: 'approved', reviewedAt: new Date().toISOString(),
-          });
-          Auth.setPlan(p.planId);
+          Auth.updatePayment(user.id, p.id, { status: 'approved', reviewedAt: new Date().toISOString() });
+          Auth.setPlan(p.planId, p.billingCycle || 'monthly');
           refreshAuthUI();
           renderPaymentClaims();
           if (!document.querySelector('[data-page-content="dashboard"]').hidden) renderDashboard();
           toast('Payment approved · plan activated');
         });
-        const failBtn = el('button', { className: 'btn btn-ghost btn-sm', type: 'button' }, [
-          el('i', { className: 'fa-solid fa-xmark' }), 'Mark failed',
-        ]);
+        const failBtn = el('button', { className: 'btn btn-ghost btn-sm', type: 'button' }, [el('i', { className: 'fa-solid fa-xmark' }), 'Mark failed']);
         failBtn.addEventListener('click', () => {
-          Auth.updatePayment(user.id, p.id, {
-            status: 'failed', reviewedAt: new Date().toISOString(),
-          });
+          Auth.updatePayment(user.id, p.id, { status: 'failed', reviewedAt: new Date().toISOString() });
           renderPaymentClaims();
           toast('Payment marked failed');
         });
@@ -2435,16 +2171,7 @@
     });
   }
 
-  /* ============================================================
-     20. INSTRUCTOR OVERRIDE (?instructor=1)
-     ============================================================ */
-  function isInstructor() {
-    try {
-      const p = new URLSearchParams(window.location.search);
-      return p.get('instructor') === '1';
-    } catch (e) { return false; }
-  }
-
+  /* ---------- Instructor banner ---------- */
   function renderInstructorBanner() {
     const mount = document.getElementById('instructorMount');
     if (!mount) return;
@@ -2455,15 +2182,24 @@
     inner.appendChild(el('i', { className: 'fa-solid fa-flask' }));
     inner.appendChild(el('span', {}, [
       el('strong', { textContent: 'Instructor mode. ' }),
-      document.createTextNode('You can approve or fail any pending payment claim from the Dashboard.'),
+      document.createTextNode('Skip verification is currently ' + (isSkipVerifyEnabled() ? 'ON' : 'OFF') + '. Payments will ' + (isSkipVerifyEnabled() ? 'be auto-approved for demos.' : 'fail by default (student simulation).') + ' You can also approve or fail any pending claim from the Dashboard.'),
     ]));
+    const actions = el('div', { className: 'ib-actions' });
+    const toggle = el('div', { className: 'toggle-switch' + (isSkipVerifyEnabled() ? ' on' : '') });
+    toggle.style.cursor = 'pointer';
+    toggle.addEventListener('click', () => {
+      setConfig({ skipVerify: !isSkipVerifyEnabled() });
+      toast('Skip verification: ' + (isSkipVerifyEnabled() ? 'ON' : 'OFF'));
+      renderInstructorBanner();
+    });
+    actions.appendChild(el('span', { style: { fontSize: '0.74rem', fontWeight: '600', color: 'var(--ink-2)' }, textContent: 'Skip verify' }));
+    actions.appendChild(toggle);
+    inner.appendChild(actions);
     banner.appendChild(inner);
     mount.appendChild(banner);
   }
 
-  /* ============================================================
-     21. DASHBOARD
-     ============================================================ */
+  /* ---------- Dashboard ---------- */
   function renderDashboard() {
     const container = document.getElementById('dashContainer');
     if (!container) return;
@@ -2487,7 +2223,7 @@
     if (plan) {
       nameRow.appendChild(el('span', { className: 'dash-plan-chip plan-' + plan.id }, [
         el('i', { className: 'fa-solid ' + plan.icon }),
-        el('span', { textContent: plan.name }),
+        el('span', { textContent: plan.name + (user.billingCycle === 'yearly' ? ' · Yearly' : ' · Monthly') }),
       ]));
     }
     idText.appendChild(nameRow);
@@ -2513,8 +2249,9 @@
       if (sub) s.appendChild(el('div', { className: 'dash-stat-sub', textContent: sub }));
       return s;
     };
-    stats.appendChild(mkStat('plan', 'Current Plan', plan ? plan.name : 'None', plan ? (plan.price === 0 ? 'Free tier' : '$' + plan.price + '/month') : 'No active subscription'));
-    stats.appendChild(mkStat('runs', 'Runs This Month', quota.unlimited ? String(quota.used) : quota.used + ' / ' + quota.limit, quota.unlimited ? 'Unlimited plan' : quota.remaining + ' remaining'));
+    const planSub = plan ? (plan.price === 0 ? 'Free tier' : (user.billingCycle === 'yearly' ? '$' + plan.priceYearly + '/year' : '$' + plan.price + '/month')) : 'No active subscription';
+    stats.appendChild(mkStat('plan', 'Current Plan', plan ? plan.name : 'None', planSub));
+    stats.appendChild(mkStat('runs', 'Runs This Period', quota.unlimited ? String(quota.used) : quota.used + ' / ' + quota.limit, quota.unlimited ? 'Unlimited plan' : quota.remaining + ' remaining'));
     stats.appendChild(mkStat('quota', 'Word Limit', plan ? plan.wordLimit + ' words' : '—', plan ? (plan.wordLimit === 12 ? 'Full recovery unlocked' : '12th word locked') : ''));
     stats.appendChild(mkStat('date', 'Member Since', fmtDateShort(user.createdAt), lastRun ? 'Last run ' + fmtDateShort(lastRun) : 'No runs yet'));
     container.appendChild(stats);
@@ -2531,17 +2268,17 @@
     const stop2 = document.createElementNS('http://www.w3.org/2000/svg', 'stop'); stop2.setAttribute('offset', '100%'); stop2.setAttribute('stop-color', '#7C5CFF');
     grad.appendChild(stop1); grad.appendChild(stop2); defs.appendChild(grad); svg.appendChild(defs);
     const track = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); track.setAttribute('class', 'track'); track.setAttribute('cx', '50'); track.setAttribute('cy', '50'); track.setAttribute('r', '42');
-    const fill = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); fill.setAttribute('class', 'fill'); fill.setAttribute('cx', '50'); fill.setAttribute('cy', '50'); fill.setAttribute('r', '42');
+    const fillCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); fillCircle.setAttribute('class', 'fill'); fillCircle.setAttribute('cx', '50'); fillCircle.setAttribute('cy', '50'); fillCircle.setAttribute('r', '42');
     const C = 2 * Math.PI * 42;
-    fill.style.strokeDasharray = C;
-    fill.style.strokeDashoffset = C - (C * pct / 100);
-    svg.appendChild(track); svg.appendChild(fill);
+    fillCircle.style.strokeDasharray = C;
+    fillCircle.style.strokeDashoffset = C - (C * pct / 100);
+    svg.appendChild(track); svg.appendChild(fillCircle);
     ringWrap.appendChild(svg);
     ringWrap.appendChild(el('div', { className: 'usage-ring-label', textContent: quota.unlimited ? '∞' : Math.round(pct) + '%' }));
     usageCard.appendChild(ringWrap);
     const usageInfo = el('div', { className: 'usage-info' });
-    usageInfo.appendChild(el('div', { className: 'usage-title', textContent: quota.unlimited ? 'Unlimited recovery runs' : 'Monthly recovery quota' }));
-    usageInfo.appendChild(el('div', { className: 'usage-detail', textContent: quota.unlimited ? 'Your Premium plan includes unlimited runs. No monthly cap.' : quota.used + ' of ' + quota.limit + ' runs used · resets ' + fmtDateShort(new Date(user.runsResetAt || Date.now()).toISOString()) }));
+    usageInfo.appendChild(el('div', { className: 'usage-title', textContent: quota.unlimited ? 'Unlimited recovery runs' : 'Recovery quota' }));
+    usageInfo.appendChild(el('div', { className: 'usage-detail', textContent: quota.unlimited ? 'Your Premium plan includes unlimited runs. No cap.' : quota.used + ' of ' + quota.limit + ' runs used · resets ' + fmtDateShort(new Date(user.runsResetAt || Date.now()).toISOString()) }));
     usageCard.appendChild(usageInfo);
     if (plan && plan.id !== 'premium') {
       const acts = el('div', { className: 'usage-actions' });
@@ -2557,14 +2294,8 @@
     histHead.appendChild(el('h2', {}, [el('i', { className: 'fa-solid fa-clock-rotate-left' }), ' Recovery History']));
     const histActions = el('div', { className: 'dash-actions', style: { marginTop: '0' } });
     if (plan && plan.id !== 'basic' && history.length > 0) {
-      histActions.appendChild(el('button', {
-        className: 'btn btn-ghost btn-sm',
-        onclick: () => exportHistory(history, user, 'json'),
-      }, [el('i', { className: 'fa-solid fa-download' }), 'Export JSON']));
-      histActions.appendChild(el('button', {
-        className: 'btn btn-ghost btn-sm',
-        onclick: () => exportHistory(history, user, 'csv'),
-      }, [el('i', { className: 'fa-solid fa-download' }), 'Export CSV']));
+      histActions.appendChild(el('button', { className: 'btn btn-ghost btn-sm', onclick: () => exportHistory(history, user, 'json') }, [el('i', { className: 'fa-solid fa-download' }), 'Export JSON']));
+      histActions.appendChild(el('button', { className: 'btn btn-ghost btn-sm', onclick: () => exportHistory(history, user, 'csv') }, [el('i', { className: 'fa-solid fa-download' }), 'Export CSV']));
     }
     histHead.appendChild(histActions);
     histPanel.appendChild(histHead);
@@ -2577,8 +2308,7 @@
     } else {
       const wrap = el('div', { className: 'history-table-wrap' });
       const table = el('table', { className: 'history-table' });
-      const thead = el('thead');
-      const trh = el('tr');
+      const thead = el('thead'); const trh = el('tr');
       ['Date', 'Network', 'Address', 'Fingerprint', 'Balance', 'Plan', 'Status'].forEach(h => trh.appendChild(el('th', { textContent: h })));
       thead.appendChild(trh); table.appendChild(thead);
       const tbody = el('tbody');
@@ -2593,10 +2323,7 @@
         const statusTd = el('td');
         const cls = h.status === 'completed' ? 'badge-ok' : 'badge-blocked';
         const icon = h.status === 'completed' ? 'fa-circle-check' : 'fa-lock';
-        statusTd.appendChild(el('span', { className: 'badge ' + cls }, [
-          el('i', { className: 'fa-solid ' + icon }),
-          el('span', { textContent: h.status === 'completed' ? 'Completed' : h.status }),
-        ]));
+        statusTd.appendChild(el('span', { className: 'badge ' + cls }, [el('i', { className: 'fa-solid ' + icon }), el('span', { textContent: h.status === 'completed' ? 'Completed' : h.status })]));
         tr.appendChild(statusTd);
         tbody.appendChild(tr);
       });
@@ -2611,11 +2338,7 @@
       acts.appendChild(el('button', { className: 'btn btn-ghost btn-sm', onclick: () => showPage('console') }, [el('i', { className: 'fa-solid fa-plus' }), 'New Recovery']));
       acts.appendChild(el('button', {
         className: 'btn btn-ghost btn-sm',
-        onclick: () => {
-          if (confirm('Clear all recovery history for this account?')) {
-            Auth.clearHistory(user.id); renderDashboard(); toast('History cleared');
-          }
-        },
+        onclick: () => { if (confirm('Clear all recovery history for this account?')) { Auth.clearHistory(user.id); renderDashboard(); toast('History cleared'); } },
       }, [el('i', { className: 'fa-solid fa-trash' }), 'Clear History']));
       histPanel.appendChild(acts);
     }
@@ -2627,7 +2350,7 @@
       banner.appendChild(el('div', { className: 'upgrade-banner-icon' }, [el('i', { className: 'fa-solid fa-crown' })]));
       const text = el('div', { className: 'upgrade-banner-text' });
       text.appendChild(el('div', { className: 'upgrade-banner-title', textContent: 'Unlock ' + next.name + ' features' }));
-      text.appendChild(el('div', { className: 'upgrade-banner-sub', textContent: next.id === 'standard' ? 'Full 12-word recovery, history export, 2FA, API key, and 25 runs per month.' : 'Lost email recovery, batch wallets, webhooks, API key management, and unlimited runs.' }));
+      text.appendChild(el('div', { className: 'upgrade-banner-sub', textContent: next.id === 'standard' ? 'Full 12-word recovery, history export, 2FA, API key, and 25 runs per period.' : 'Lost email recovery, batch wallets, webhooks, API key management, and unlimited runs.' }));
       banner.appendChild(text);
       banner.appendChild(el('button', { className: 'btn btn-rose', onclick: () => showPage('plans') }, ['Upgrade to ' + next.name, el('i', { className: 'fa-solid fa-arrow-right' })]));
       container.appendChild(banner);
@@ -2640,8 +2363,8 @@
       blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), user: user.email, plan: user.plan, history }, null, 2)], { type: 'application/json' });
       filename = 'phraserecovery-history-' + Date.now() + '.json';
     } else {
-      const rows = [['Date','Network','Address','Fingerprint','Balance','Symbol','USD','Plan','Status']];
-      history.forEach(h => rows.push([h.date, h.networkName||'', h.address||'', h.fingerprint||'', h.balance||'', h.symbol||'', h.usdValue||0, h.planName||'', h.status||'']));
+      const rows = [['Date', 'Network', 'Address', 'Fingerprint', 'Balance', 'Symbol', 'USD', 'Plan', 'Status']];
+      history.forEach(h => rows.push([h.date, h.networkName || '', h.address || '', h.fingerprint || '', h.balance || '', h.symbol || '', h.usdValue || 0, h.planName || '', h.status || '']));
       const csv = rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
       blob = new Blob([csv], { type: 'text/csv' });
       filename = 'phraserecovery-history-' + Date.now() + '.csv';
@@ -2657,7 +2380,6 @@
     const grid = el('div', { className: 'feature-panels-grid' });
     const isStandardPlus = plan && (plan.id === 'standard' || plan.id === 'premium');
     const isPremium = plan && plan.id === 'premium';
-
     // 2FA
     {
       const panel = el('div', { className: 'feature-panel' + (isStandardPlus ? '' : ' locked') });
@@ -2665,7 +2387,7 @@
       hd.appendChild(el('div', { className: 'feature-panel-icon teal' }, [el('i', { className: 'fa-solid fa-shield-halved' })]));
       const tt = el('div', {});
       tt.appendChild(el('div', { className: 'feature-panel-title', textContent: 'Two-Factor Authentication' }));
-      tt.appendChild(el('div', { className: 'feature-panel-sub', textContent: 'Add an extra layer of protection to your account.' }));
+      tt.appendChild(el('div', { className: 'feature-panel-sub', textContent: 'Add an extra layer of protection.' }));
       hd.appendChild(tt); panel.appendChild(hd);
       const body = el('div', { className: 'feature-panel-body' });
       const toggleRow = el('div', { className: 'toggle-row' });
@@ -2680,12 +2402,9 @@
           toast('2FA ' + (Auth.getCurrentUser().twoFA ? 'enabled' : 'disabled'));
           renderDashboard();
         });
-      } else {
-        panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to enable 2FA'));
-      }
+      } else panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to enable 2FA'));
       grid.appendChild(panel);
     }
-
     // API key
     {
       const panel = el('div', { className: 'feature-panel' + (isStandardPlus ? '' : ' locked') });
@@ -2716,13 +2435,10 @@
         }
         body.appendChild(btnRow);
         if (!user.apiKey) Auth.updateUser(u => { u.apiKey = key; return u; });
-      } else {
-        panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to issue API keys'));
-      }
+      } else panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to issue API keys'));
       panel.appendChild(body);
       grid.appendChild(panel);
     }
-
     // Email change
     {
       const panel = el('div', { className: 'feature-panel' + (isStandardPlus ? '' : ' locked') });
@@ -2745,16 +2461,12 @@
           toast('Email updated');
           renderDashboard();
         });
-        body.appendChild(input);
-        body.appendChild(btn);
-      } else {
-        panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to change your email'));
-      }
+        body.appendChild(input); body.appendChild(btn);
+      } else panel.appendChild(buildFeatureLock('Standard or Premium required', 'Upgrade to change your email'));
       panel.appendChild(body);
       grid.appendChild(panel);
     }
-
-    // Lost email recovery (Premium)
+    // Lost email (Premium)
     {
       const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
       const hd = el('div', { className: 'feature-panel-head' });
@@ -2802,17 +2514,12 @@
           recoverModal.appendChild(actions);
           openModal(recoverModal);
         });
-        body.appendChild(oldEmailInput);
-        body.appendChild(walletInput);
-        body.appendChild(btn);
-      } else {
-        panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to Premium to recover lost email'));
-      }
+        body.appendChild(oldEmailInput); body.appendChild(walletInput); body.appendChild(btn);
+      } else panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to Premium to recover lost email'));
       panel.appendChild(body);
       grid.appendChild(panel);
     }
-
-    // Batch wallets (Premium)
+    // Batch
     {
       const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
       const hd = el('div', { className: 'feature-panel-head' });
@@ -2831,14 +2538,11 @@
           toast('Batch queued: ' + Math.min(lines.length, 10) + ' wallet(s) (simulated)');
         });
         body.appendChild(ta); body.appendChild(btn);
-      } else {
-        panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to unlock batch recovery'));
-      }
+      } else panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to unlock batch recovery'));
       panel.appendChild(body);
       grid.appendChild(panel);
     }
-
-    // Webhooks (Premium)
+    // Webhooks
     {
       const panel = el('div', { className: 'feature-panel' + (isPremium ? '' : ' locked') });
       const hd = el('div', { className: 'feature-panel-head' });
@@ -2856,16 +2560,12 @@
           toast('Webhook saved (simulated)');
         });
         body.appendChild(input); body.appendChild(btn);
-      } else {
-        panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to configure webhooks'));
-      }
+      } else panel.appendChild(buildFeatureLock('Premium required', 'Upgrade to configure webhooks'));
       panel.appendChild(body);
       grid.appendChild(panel);
     }
-
     return grid;
   }
-
   function buildFeatureLock(title, sub) {
     const lock = el('div', { className: 'feature-panel-lock' });
     lock.appendChild(el('i', { className: 'fa-solid fa-lock' }));
@@ -2877,9 +2577,7 @@
     return lock;
   }
 
-  /* ============================================================
-     22. CONTACT FORM
-     ============================================================ */
+  /* ---------- Contact ---------- */
   const contactForm = document.getElementById('contactForm');
   if (contactForm) {
     contactForm.addEventListener('submit', e => {
@@ -2889,12 +2587,7 @@
     });
   }
 
-  /* ============================================================
-     23. LIVE RECOVERY FEED (RICH)
-     ------------------------------------------------------------
-     Each row shows sender → receiver, amount, USD, relative time,
-     and a 3-state pill. Amounts are realistic per network.
-     ============================================================ */
+  /* ---------- Live feed ---------- */
   const FEED_PRICES = { ETH: 3400, BNB: 600, POL: 0.5, BTC: 65000 };
   const FEED_AMOUNT_RANGES = {
     ETH: { min: 0.08, max: 12, dec: 4 },
@@ -2902,30 +2595,24 @@
     POL: { min: 80, max: 4200, dec: 1 },
     BTC: { min: 0.0015, max: 0.6, dec: 5 },
   };
-
   function randAmount(ticker) {
     const r = FEED_AMOUNT_RANGES[ticker] || { min: 1, max: 10, dec: 2 };
-    const n = r.min + Math.random() * (r.max - r.min);
-    return n.toFixed(r.dec);
+    return (r.min + Math.random() * (r.max - r.min)).toFixed(r.dec);
   }
   function randEvmAddr() { return '0x' + randHex(40); }
   function randBtcAddr() {
-    const prefixes = ['1', '3', 'bc1q'];
-    const p = prefixes[randInt(0, 2)];
+    const p = ['1', '3', 'bc1q'][randInt(0, 2)];
     const len = p === 'bc1q' ? 38 : 30;
     return p + randHex(len).slice(0, len);
   }
-
   function buildRichRow(entry) {
     const net = entry.net;
     const row = el('div', { className: 'live-feed-row--rich' });
-    // Net tag
     row.appendChild(el('span', {
       className: 'net-tag',
       style: { color: net.color, background: net.bg, padding: '2px 8px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: '800', letterSpacing: '0.04em', whiteSpace: 'nowrap' },
       textContent: net.short,
     }));
-    // Main body
     const main = el('div', { className: 'lr-main' });
     const route = el('div', { className: 'lr-route' });
     route.appendChild(el('span', { className: 'lr-addr', textContent: short(entry.from, 8, 5), title: entry.from }));
@@ -2937,24 +2624,17 @@
     detail.appendChild(el('span', { className: 'lr-usd', textContent: '≈ ' + fmtMoney(entry.usd) }));
     main.appendChild(detail);
     row.appendChild(main);
-    // Time
     row.appendChild(el('span', { className: 'lr-time', textContent: fmtAgo(entry.at) }));
-    // Status
     const status = el('span', { className: 'lr-status ' + entry.state });
     status.appendChild(el('span', { className: 'lr-status-dot' }));
-    status.appendChild(document.createTextNode(
-      entry.state === 'confirmed' ? 'Confirmed'
-        : entry.state === 'confirming' ? 'Confirming' : 'Pending'
-    ));
+    status.appendChild(document.createTextNode(entry.state === 'confirmed' ? 'Confirmed' : entry.state === 'confirming' ? 'Confirming' : 'Pending'));
     row.appendChild(status);
     return row;
   }
-
   function initLiveFeed() {
     const list = document.getElementById('liveFeedList');
     const countEl = document.getElementById('liveFeedCount');
     if (!list) return;
-
     const NET_MAP = {
       ethereum: { short: 'ETH', color: '#627eea', bg: 'rgba(98,126,234,0.12)' },
       bsc: { short: 'BNB', color: '#f3ba2f', bg: 'rgba(243,186,47,0.14)' },
@@ -2962,7 +2642,6 @@
       bitcoin: { short: 'BTC', color: '#f7931a', bg: 'rgba(247,147,26,0.14)' },
     };
     const STATE_ORDER = ['pending', 'confirming', 'confirmed'];
-
     function makeEntry() {
       const keys = Object.keys(NET_MAP);
       const netKey = keys[randInt(0, 3)];
@@ -2972,20 +2651,13 @@
       const toAddr = netKey === 'bitcoin' ? randBtcAddr() : randEvmAddr();
       const amount = randAmount(ticker);
       const usd = parseFloat(amount) * (FEED_PRICES[ticker] || 0);
-      const stateIdx = randInt(0, 2);
       return {
-        netKey,
-        net,
-        ticker,
-        from: fromAddr,
-        to: toAddr,
-        amount,
-        usd,
-        state: STATE_ORDER[stateIdx],
+        netKey, net, ticker,
+        from: fromAddr, to: toAddr, amount, usd,
+        state: STATE_ORDER[randInt(0, 2)],
         at: new Date().toISOString(),
       };
     }
-
     const entries = [];
     const MAX_ROWS = 6;
     function renderAll() {
@@ -2993,24 +2665,19 @@
       entries.slice(0, MAX_ROWS).forEach(e => list.appendChild(buildRichRow(e)));
       if (countEl) countEl.textContent = entries.filter(e => e.state !== 'confirmed').length + ' active';
     }
-
-    // Seed
     for (let i = 0; i < 4; i++) {
       const e = makeEntry();
       e.at = new Date(Date.now() - i * 9000).toISOString();
       entries.push(e);
     }
     renderAll();
-
     function tick() {
-      // Occasionally advance an existing entry
       const open = entries.filter(e => e.state !== 'confirmed');
       if (open.length && Math.random() < 0.55) {
         const pick = open[randInt(0, open.length - 1)];
         if (pick.state === 'pending') pick.state = 'confirming';
         else if (pick.state === 'confirming') pick.state = 'confirmed';
       }
-      // Add a new entry occasionally
       if (Math.random() < 0.6) {
         entries.unshift(makeEntry());
         if (entries.length > MAX_ROWS) entries.length = MAX_ROWS;
@@ -3021,32 +2688,30 @@
     setTimeout(tick, 2400);
   }
 
-  /* ============================================================
-     24. BOOT
-     ============================================================ */
-  console.log('%c🔒 PhraseRecovery-Bot v8', 'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;');
+  /* ---------- Boot ---------- */
+  console.log('%c🔒 PhraseRecovery-Bot v9', 'color:#0E7C7B; font-size:14px; font-weight:bold; padding:4px;');
   console.log('Controlled educational environment — no real recovery occurs.');
-  if (isInstructor()) console.log('%cInstructor mode active (simulate approvals).', 'color:#7C5CFF; font-weight:bold;');
+  if (isInstructor()) console.log('%cInstructor mode active. Skip verify is ' + (isSkipVerifyEnabled() ? 'ON' : 'OFF') + '.', 'color:#7C5CFF; font-weight:bold;');
 
   setupAuthPage();
   refreshAuthUI();
   initLiveFeed();
   renderInstructorBanner();
+  wireBillingToggle();
 
-  // Re-check pending claims every 45s while a relevant page is visible
+  // Fast tick for pending claims (every 1.5s), keeps perpetual-fail loop responsive
   setInterval(() => {
     const user = Auth.getCurrentUser();
     if (!user) return;
     const onDash = !document.querySelector('[data-page-content="dashboard"]')?.hidden;
     const onPlans = !document.querySelector('[data-page-content="plans"]')?.hidden;
     if (!onDash && !onPlans) return;
-    const before = (Auth.getPendingPayment(user.id) || {}).id;
+    const beforePending = !!Auth.getPendingPayment(user.id);
     checkPendingClaims();
-    const after = (Auth.getPendingPayment(user.id) || {}).id;
+    const afterPending = !!Auth.getPendingPayment(user.id);
     if (onDash) { renderPaymentClaims(); renderDashboard(); }
-    if (onPlans) { renderPayStatus(); if (before !== after) renderPlansPage(); }
-  }, 45_000);
+    if (onPlans) { renderPayStatus(); if (beforePending !== afterPending) renderPlansPage(); }
+  }, 1500);
 
   showPage('home');
-
 })();
